@@ -190,3 +190,5 @@ results/tune/
 
 # Shortcut files
 *.lnk
+# Generated Intelligent Automation course dataset (rebuild with teaching/intelligent_automation/make_student_dataset.py)
+teaching/intelligent_automation/data/
