@@ -1,6 +1,6 @@
 # Development tasks
 
-Last updated: 2026-10-03
+Last updated: 2026-11-28
 
 ## Objective
 
@@ -204,7 +204,7 @@ The target is practical feasibility: retain negative labels for get_lb2 timeouts
 - [ ] **TODO** | Dependencies: T02, T05, and T06 pilot runs; T06B and T06C before finalizing the protocol.
 - Write the experiment matrix, matched split/subset identities, preprocessing choices, weighting, selection metrics, seed list, and tuning budgets before full training. Use pilot runtime to set practical budgets. Include repeated training seeds and distinguish archived benchmarks from models retrained under the new protocol.
 - Require T06B's revised GP function set/feature settings and T06C's unweighted defaults in the final new-model configs. Weighted or old-function-set comparisons must be explicit historical benchmarks or separately identified experiments.
-- Use validation macro-F1 for classification model selection unless a documented research reason favors another metric. Report MCC and per-class errors as well. Reserve test results for the finalized comparison.
+- Use validation macro-F1 for classification model selection unless a documented research reason favors another metric. Report MCC and per-class errors as well. **Update (2026-11-28):** such a reason now exists. Select on the high-recall metrics in `docs/tuning_metrics.md`, implemented in T08E, once that task is done. Reserve test results for the finalized comparison.
 - Separate training temperature from post-training calibration. If training temperature is searched, fit each candidate on training data and select using validation data. If fitting a post-training temperature with fixed `F`, minimize validation log loss (state weighting); macro-F1 at the zero-margin threshold cannot select temperature because positive temperature does not move that boundary.
 - State whether any extra operating threshold is tuned, and report it separately from the canonical strict `margin > 0` decision. Do not confuse class-weighted scores with calibrated probabilities under the original class prevalence.
 - Record whether NN comparison uses the last epoch or a validation-selected checkpoint. Save the resolved experiment settings and selected epoch with each run so the comparison can be reproduced.
@@ -368,6 +368,21 @@ conda run -n debbirth python -m src.debbirth.train --model nn --formulation boun
   - Add a small function in `src/debbirth/plot/` that reads one or more progress files and plots validation loss and selected metrics against the step number or wall time, for either family.
   - Not required for T08D to be done.
 
+### T08E - Application-driven tuning metrics
+
+- [ ] **TODO** | Dependencies: T08B (tuner), T08D (shared metrics/progress). Feeds T08's selection rules and T09.
+- **Rationale.** The models will be deployed in DEB calibration and as a feasibility loss for NN training. False rejections must be rare, and the model must be reliable across the whole LHS domain, so `f1_macro` and precision are unsuitable objectives. `docs/tuning_metrics.md` gives the definitions, the threshold procedure and the reasoning.
+- **Metrics.** Add, as `BinaryMetrics` fields so `run_search` can select them:
+  - D: specificity at a fixed feasible recall, `TNR(tau_r)`;
+  - E: partial AUROC over feasible recall in `[r, 1]`.
+
+  Compute both from the validation scores, with `tau_r = s_(floor((1-r) n_pos))` and the strict `s > tau` rule. Compute E directly; sklearn's `max_fpr` truncates the wrong axis. Make `r` configurable, default 0.99. Also record `tau_r` and the TPR achieved.
+- **Objective.** E at `r = 0.99` is the primary candidate, with D as the simpler alternative. Compute `tau` per trial on the full validation set; do not halve it.
+- **Frozen threshold.** For the selected model, choose `tau = s_(k)` with the largest `k` such that `BetaInv(1-delta; k, n_pos+1-k) <= 1-r` (the current split gives `k = 70` for `r = 0.99`, `delta = 0.05`). Save `tau`, `k`, `r` and `delta` with the run. Report test TPR/TNR at the frozen `tau`, separately from the canonical `margin > 0` decision.
+- **Regional diagnostics.** Report recall per `(log gamma, k)` cell at the global `tau`, plus the worst cell, using coarse cells with a minimum positive count. Promote this to a selection constraint only if selected trials show regional failures.
+- **Out of scope.** The training loss stays BCE. Margin quality for feasibility-loss use (gradient direction, saturation, spurious feasible islands) is a separate check on final candidates.
+- **Done when:** D, E, `tau_r` and per-cell recall are computed in the shared evaluation code and selectable as tuning objectives. A tiny GP and NN search runs with E as the objective. A selected run saves the frozen threshold and its bound parameters. One direct check confirms D/E on a hand-computable example and their invariance to a post-hoc temperature.
+
 ### T09 - Train, tune, and compare the models
 
 - [ ] **TODO** | Dependencies: T08, T08B, T06A, T06B, and T06C; T08A's CLI (`python -m src.debbirth.train`) is available for command-line execution.
@@ -458,6 +473,7 @@ conda run -n debbirth python -m src.debbirth.train --model nn --formulation boun
 
 ## Progress and decisions
 
+- **2026-11-28:** Decided the tuning objective with the user. The models will be deployed in calibration and as an NN feasibility loss, so the objective must make false rejections rare, be reliable across the LHS domain, and not depend on prevalence; paper comparability is irrelevant. Recorded specificity at fixed recall (D), high-recall partial AUROC (E), an order-statistic rule for the frozen threshold, and regional diagnostics in `docs/tuning_metrics.md`. Added T08E to implement them. Planning and documentation only.
 - **2026-10-04:** Completed T08B: `src/debbirth/tuning.py` with example scripts `experiments/tune_{gp,nn}.py` (Ray Tune 2.58 + HyperOpt 0.3, now in `requirements.txt`). Per the user: every trial is a saved run, the selected trial is the artifact (no retraining), and `calibrate.py` is removed. Tiny GP/NN searches completed; their selected trials reloaded and reproduced exactly through the CLI.
 - **2026-10-03:** Added `--no-save` to the T08A CLI at the user's request: in-memory training and validation with printed progress and no directory or files. CLI and docs only; trainers unchanged.
 - **2026-10-03:** Completed T08D: GP and NN trainers print and stream per-step validation (shared `val_bce` plus `BinaryMetrics`) to `progress.csv` during training. A gplearn generation hook leaves evolution unchanged (identical programs with logging on and off). T08D.1 (plot) remains TODO. Follow-up: shared `train_loss` column and an aligned table printout (banner, best markers, ETA, summary).
