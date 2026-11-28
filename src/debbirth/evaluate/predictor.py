@@ -38,12 +38,19 @@ class ParameterPredictor:
         """Return details from an unscaled PreparedSplit; never normalize again."""
         return self._outputs(split.features, split.feature_names, split.log_nu_b)
 
-    def evaluate_prepared(self, split, *, probability_threshold=None):
-        """Metrics from one prediction pass over an unscaled PreparedSplit."""
+    def evaluate_prepared(self, split, *, probability_threshold=None, recall_target=None, return_details=False):
+        """Metrics from one prediction pass over an unscaled PreparedSplit.
+
+        High-recall metrics rank the logits at `recall_target` (default 0.99).
+        With return_details, also return the prediction details of that pass.
+        """
+        from .operating_point import DEFAULT_RECALL_TARGET
         from .predict import metrics_from_predictions
         details = self.predict_prepared(split)
-        return metrics_from_predictions(split.labels, details["probability"],
-                                        y_pred=self._decide(details, probability_threshold))
+        metrics = metrics_from_predictions(
+            split.labels, details["probability"], y_pred=self._decide(details, probability_threshold),
+            scores=details["logit"], recall_target=DEFAULT_RECALL_TARGET if recall_target is None else recall_target)
+        return (metrics, details) if return_details else metrics
 
     def predict_proba(self, parameters):
         return self.predict_details(parameters)["probability"]

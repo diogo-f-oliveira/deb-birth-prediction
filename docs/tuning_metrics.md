@@ -1,6 +1,6 @@
 # Tuning metrics for application-driven model selection
 
-Status: design note (2026-11-28). Implementation is tracked as T08E in `TASKS.md`. Nothing here is implemented yet; the tuner currently optimizes validation `f1_macro`.
+Status: implemented (T08E, 2026-11-28). The tuner's default objective is now `pauc_recall` (E); see "Implementation" at the end.
 
 ## Goal
 
@@ -52,7 +52,13 @@ E_r = 1/(1 - r) * integral_r^1 TNR(tau(t)) dt
 
 Here `tau(t)` is the threshold that gives recall `t`. In words, E_r is the average specificity over all recall levels from `r` to 1.
 
-**Equivalent form.** E_r is the mean, over the `m` lowest-scoring feasible points, of the TNR at each point's score. It is also the probability that a random infeasible sample scores below a random feasible sample drawn from the hardest `(1 - r)` fraction of feasible samples.
+**Exact form on validation data.** Let `TNR_i` be the specificity at the order-statistic threshold that allows `i` misses (`TNR_m = D`). The ROC curve is a step function, so the integral is exact:
+
+```
+E_r = [ (TNR_0 + ... + TNR_{m-1}) / n_pos + ((1 - r) - m/n_pos) * TNR_m ] / (1 - r)
+```
+
+Up to the last partial step, E_r is the mean, over the `m` lowest-scoring feasible points, of the specificity at the threshold just below each one. It approximates the probability that a random infeasible sample scores below a random feasible sample drawn from the hardest `(1 - r)` fraction of feasible samples.
 
 **Use the band [r, 1].** Each of the `m` hardest positives carries weight `1/m`, so no single point dominates the average. The labels are deterministic `get_lb2` outcomes, so there is no reason to truncate the band. E uses all `m` boundary-adjacent positives rather than one quantile, so it varies less between trials than D. D and E agree when the ROC curve is flat in the band.
 
@@ -111,3 +117,19 @@ Only about 20% of samples have `k > 1`, because k was sampled log-uniformly over
 - **Training loss.** It stays BCE: smooth, a proper scoring rule, and differentiable. D and E select models; they are not trained on directly. Class weighting becomes largely redundant, because `tau` absorbs prior shifts. It can enter the search space as an explicit choice. Recall-targeted losses (asymmetric or focal losses, pAUC surrogates) are a later option only if a gap remains.
 - **Feasibility-loss use.** That application needs a well-behaved margin: gradients that point toward feasibility, no saturated plateaus, and no spurious feasible islands. D and E do not measure this. Check it separately on final candidates. The boundary margin `F - log nu_b` is a log-maturity distance; the unconstrained models' logits are not.
 - **Reporting.** Keep reporting log-loss, MCC and per-class errors.
+
+## Implementation
+
+- **Code.** `src/debbirth/evaluate/operating_point.py` holds the definitions: `high_recall_metrics`, `order_statistic_index`, `frozen_threshold`, `regional_recall` and `operating_point_report`. Every threshold is the largest positive score strictly below an order statistic, so tied positive scores never push the realized misses above the allowance.
+- **Metrics.** `BinaryMetrics` has five new fields:
+  - `recall_target` (r);
+  - `tnr_at_recall` (D);
+  - `pauc_recall` (E);
+  - `recall_threshold` (`tau_r`, a logit);
+  - `tpr_at_threshold` (the recall achieved at `tau_r`).
+
+  `metrics_from_predictions` computes them from the logits passed as `scores`. Without scores, it falls back to logits recovered from the probabilities, which lose resolution where float32 sigmoids saturate. Older metric JSON files still load; the new fields read as NaN.
+- **Configs.** `TrainGPConfig` and `TrainDEBBirthNetConfig` have `recall_target` (default 0.99) and `threshold_delta` (default 0.05). They define the objective, so they are fixed by the base config and are not searchable.
+- **Run outputs.** Both trainers write `metrics/operating_point.json` for the selected model. It contains `tau_r` with D and E, the frozen threshold (`tau`, `k`, the bound, validation TPR/TNR), and per-cell recall at both thresholds. Cells are k < 1 / k >= 1 crossed with validation log-gamma quartiles; cells with fewer than 200 positives are excluded from the worst cell. `progress.csv` and `history.csv` gain the new metric columns, and the printed table gains a `pAUC` column.
+- **Tuning.** `run_search` defaults to `metric="pauc_recall"`. `trials.csv` and `best.json` add D, E, `tpr_at_threshold`, the worst-cell recall at `tau_r`, and the frozen `tau` with its validation TPR/TNR. `best.json` links the selected run's `operating_point.json`. `experiments/tune_{gp,nn}.py --metric tnr_at_recall` selects on D instead.
+- **Checks.** Run `python -m experiments.validate_t08e [--search-dir <search>]`.

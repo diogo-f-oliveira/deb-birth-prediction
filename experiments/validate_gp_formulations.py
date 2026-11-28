@@ -109,7 +109,8 @@ def verify_run(result):
     val = result["prepared"]["val"]
     outdir = result["outdir"]
     details = predictions(result["model"], val)
-    expected = metrics_from_predictions(val.labels, details["probability"], y_pred=details["prediction"])
+    expected = metrics_from_predictions(val.labels, details["probability"], y_pred=details["prediction"],
+                                        scores=result["predictor"].predict_prepared(val)["logit"])
     saved = json.loads((outdir / "metrics/val_metrics.json").read_text())
     for key, value in asdict(expected).items():
         np.testing.assert_allclose(saved[key], value, rtol=1e-12, atol=1e-12)

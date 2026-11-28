@@ -21,6 +21,7 @@ from sklearn.metrics import (
 
 from ..utils.numpy import convert_to_numpy
 from .metrics import extract_pos_proba, BinaryMetrics
+from .operating_point import DEFAULT_RECALL_TARGET, high_recall_metrics, logits_from_probabilities
 from ..formulations import output_to_logit, boundary_margin
 
 
@@ -74,11 +75,14 @@ def evaluate_binary_classifier(
     return metrics_from_predictions(y_true, y_prob, y_pred=y_pred)
 
 
-def metrics_from_predictions(y, probabilities, *, y_pred):
+def metrics_from_predictions(y, probabilities, *, y_pred, scores=None, recall_target=DEFAULT_RECALL_TARGET):
     """Metrics without model execution; callers supply their explicit decision.
 
     Probability scores are unweighted. log_loss uses sklearn's numerical
     clipping; training/validation BCE is separately computed from raw logits.
+    `scores` are the classification logits used by the high-recall metrics
+    (T08E); without them, logits are recovered from the probabilities, which
+    loses resolution where float32 sigmoids saturate.
     """
     y_true = np.asarray(convert_to_numpy(y))
     y_prob = extract_pos_proba(np.asarray(convert_to_numpy(probabilities))).astype(np.float64)
@@ -93,6 +97,12 @@ def metrics_from_predictions(y, probabilities, *, y_pred):
     # If after conversion we find no samples, return empty
     if y_true.size == 0:
         return BinaryMetrics.empty()
+    if scores is None:
+        scores = logits_from_probabilities(y_prob)
+    scores = np.asarray(convert_to_numpy(scores), dtype=np.float64).reshape(-1)
+    if scores.shape != y_true.shape:
+        raise ValueError("Scores must align with labels.")
+    high_recall = high_recall_metrics(y_true, scores, recall_target)
 
     # Core classification metrics
     acc = float(accuracy_score(y_true, y_pred))
@@ -165,6 +175,7 @@ def metrics_from_predictions(y, probabilities, *, y_pred):
         mcc=float(matthews_corrcoef(y_true, y_pred)),
         log_loss=float(log_loss(y_true, y_prob, labels=[0, 1])),
         brier_score=float(brier_score_loss(y_true, y_prob)),
+        **high_recall,
     )
 
 
@@ -226,7 +237,7 @@ def evaluate_pytorch_binary_classifier(
         pos_label: int = 1,
         device: Optional[torch.device] = None,
         *, formulation: Optional[str] = None, temperature: Optional[float] = None,
-        return_bce: bool = False,
+        return_bce: bool = False, recall_target: float = DEFAULT_RECALL_TARGET,
 ):
     """Collect loss, probabilities and decisions in one batched forward pass.
 
@@ -255,17 +266,18 @@ def evaluate_pytorch_binary_classifier(
         labels.append(y.cpu().numpy())
         probabilities.append(p.cpu().numpy())
         decisions.append(pred.cpu().numpy())
-        if return_bce:
-            all_logits.append(logits.cpu().numpy())
+        all_logits.append(logits.cpu().numpy())
         total_loss += float(loss) * len(y)
         count += len(y)
     if not count:
         return (BinaryMetrics.empty(), float("nan")) + ((float("nan"),) if return_bce else ())
     y_true = np.concatenate(labels)
-    metrics = metrics_from_predictions(y_true, np.concatenate(probabilities), y_pred=np.concatenate(decisions))
+    all_logits = np.concatenate(all_logits)
+    metrics = metrics_from_predictions(y_true, np.concatenate(probabilities), y_pred=np.concatenate(decisions),
+                                       scores=all_logits, recall_target=recall_target)
     if return_bce:
         from .progress import bce_from_logits
-        return metrics, total_loss / count, bce_from_logits(y_true, np.concatenate(all_logits))
+        return metrics, total_loss / count, bce_from_logits(y_true, all_logits)
     return metrics, total_loss / count
 
 

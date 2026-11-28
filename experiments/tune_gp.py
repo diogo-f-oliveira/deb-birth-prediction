@@ -10,7 +10,7 @@ import argparse
 
 from ray import tune
 
-from src.debbirth.tuning import run_search
+from src.debbirth.tuning import DEFAULT_OBJECTIVE, run_search
 
 
 def search_space():
@@ -36,12 +36,14 @@ def main(argv=None):
     parser.add_argument("--num-samples", type=int, default=20)
     parser.add_argument("--name", help="search name (default: gp_<formulation>)")
     parser.add_argument("--search-seed", type=int, default=0)
+    parser.add_argument("--metric", default=DEFAULT_OBJECTIVE,
+                        help="validation BinaryMetrics field to maximize (default: %(default)s; see docs/tuning_metrics.md)")
     parser.add_argument("--max-concurrent", type=int)
     parser.add_argument("--cpus-per-trial", type=int, help="default: the base config's num_workers")
     args = parser.parse_args(argv)
     return run_search(family="gp", base_config=args.config or f"experiments/gp_{args.formulation}.json",
                       space=search_space(), name=args.name or f"gp_{args.formulation}",
-                      num_samples=args.num_samples, search_seed=args.search_seed,
+                      num_samples=args.num_samples, metric=args.metric, search_seed=args.search_seed,
                       max_concurrent=args.max_concurrent, cpus_per_trial=args.cpus_per_trial, script=__file__)
 
 

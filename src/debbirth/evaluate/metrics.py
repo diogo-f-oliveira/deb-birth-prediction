@@ -27,6 +27,8 @@ METRIC_LABELS = {
     "fp": "FP",
     "tn": "TN",
     "fn": "FN",
+    "tnr_at_recall": "TNR at recall",
+    "pauc_recall": "High-recall pAUC",
 }
 
 
@@ -93,6 +95,16 @@ class BinaryMetrics:
     log_loss: float = field(default=float("nan"), kw_only=True)
     brier_score: float = field(default=float("nan"), kw_only=True)
 
+    # High-recall selection metrics (T08E, docs/tuning_metrics.md), computed from logits.
+    # D = tnr_at_recall: specificity at the order-statistic threshold recall_threshold (a logit)
+    # allowing floor((1 - recall_target) n_pos) misses; tpr_at_threshold is the recall achieved there.
+    # E = pauc_recall: mean specificity over recall in [recall_target, 1].
+    recall_target: float = field(default=float("nan"), kw_only=True)
+    tnr_at_recall: float = field(default=float("nan"), kw_only=True)
+    pauc_recall: float = field(default=float("nan"), kw_only=True)
+    recall_threshold: float = field(default=float("nan"), kw_only=True)
+    tpr_at_threshold: float = field(default=float("nan"), kw_only=True)
+
     @classmethod
     def empty(cls) -> BinaryMetrics:
         nan = float("nan")
@@ -141,7 +153,10 @@ class BinaryMetrics:
             f"avg_precision (pos): {self.avg_precision:.4f}\n"
             f"auroc (macro): {self.auroc_macro:.4f}\n"
             f"avg_precision (macro): {self.avg_precision_macro:.4f}\n"
-            f"tp: {int(self.tp)}  fp: {int(self.fp)}  tn: {int(self.tn)}  fn: {int(self.fn)}"
+            f"tp: {int(self.tp)}  fp: {int(self.fp)}  tn: {int(self.tn)}  fn: {int(self.fn)}\n"
+            f"tnr at recall {self.recall_target:.4g}: {self.tnr_at_recall:.4f}"
+            f" (tpr {self.tpr_at_threshold:.4f}, logit threshold {self.recall_threshold:.4g})\n"
+            f"pauc over recall [{self.recall_target:.4g}, 1]: {self.pauc_recall:.4f}"
         )
 
     def save_json(self, path) -> None:

@@ -49,7 +49,7 @@ def check_progress_every(value) -> int:
 
 # Printed table: (header, row key, width, best-so-far direction or None) per column, in groups.
 _LOSS_COLUMNS = (("train", "train_loss", 7, None), ("val", "val_bce", 7, "min"))
-_METRIC_PRINT = (("f1_macro", "f1_macro", 8, "max"), ("mcc", "mcc", 7, None),
+_METRIC_PRINT = (("pAUC", "pauc_recall", 7, "max"), ("f1_macro", "f1_macro", 8, "max"), ("mcc", "mcc", 7, None),
                  ("f1_pos", "f1_pos", 7, None), ("f1_neg", "f1_neg", 7, None))
 _HEADER_EVERY = 25  # reprint the header so long runs stay readable
 
@@ -59,7 +59,7 @@ class ProgressLogger:
 
     The printout is an aligned table: a banner, a header (repeated every
     25 rows), one row per logged step with `*` marking a new best validation
-    loss or macro-F1, elapsed time and ETA, and a summary when training ends.
+    loss, high-recall pAUC or macro-F1, elapsed time and ETA, and a summary when training ends.
     `extra_columns` follow the shared CSV columns; `print_extras` maps those
     shown in the table to (header, width). With `path=None` rows are printed
     only. Logged steps are every `every`-th step and always the final one.
@@ -175,6 +175,7 @@ class ProgressLogger:
             return None
         parts = [f"best {name} {_num(value)} at {self._step_label()} {step}"
                  for name, (value, step) in (("val", self._best.get("val_bce", (float("nan"), "-"))),
+                                             ("pauc_recall", self._best.get("pauc_recall", (float("nan"), "-"))),
                                              ("f1_macro", self._best.get("f1_macro", (float("nan"), "-"))))]
         return " | ".join(parts) + f" | {_clock(self.elapsed())} total  (* = new best)"
 

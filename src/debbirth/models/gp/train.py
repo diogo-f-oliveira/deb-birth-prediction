@@ -16,6 +16,7 @@ from .predict import GPPredictor
 from .progress import gp_progress_logger, gp_validation_callback
 from ...data.schema import DatasetSpec
 from ...evaluate.metrics import BinaryMetrics
+from ...evaluate.operating_point import operating_point_report, save_operating_point
 from ...evaluate.progress import PROGRESS_FILENAME
 from ...utils.config import validate_training_mode
 from ...utils.results import resolve_run_config, save_run_metadata
@@ -96,12 +97,17 @@ def train_gp_classifier(cfg: TrainGPConfig, save_run: bool = True, *, prepared=N
             fit_with_generation_callback(model, callback, features["train"], targets["train"])
             history = getattr(model, "run_details_", None)
     predictor = GPPredictor(model, cfg.data_spec)
-    val_metrics = predictor.evaluate_prepared(prepared["val"])
+    val_metrics, val_details = predictor.evaluate_prepared(prepared["val"], recall_target=cfg.recall_target,
+                                                           return_details=True)
+    # Operating thresholds on validation from the same prediction pass (T08E).
+    operating_point = operating_point_report(prepared["val"], val_details["logit"], recall_target=cfg.recall_target,
+                                             delta=cfg.threshold_delta)
 
     # Only save artifacts when requested
     if save_run:
         cfg = save_gp_run(model=model, cfg=cfg, val_metrics=val_metrics, data_metadata=data_metadata,
                           history=history)
+        save_operating_point(cfg.outdir, operating_point)
 
     return {
         "model": model,
@@ -112,6 +118,7 @@ def train_gp_classifier(cfg: TrainGPConfig, save_run: bool = True, *, prepared=N
         "prepared": prepared,
         "data_metadata": data_metadata,
         "val_metrics": val_metrics,
+        "operating_point": operating_point,
         "features": features,
         "targets": targets,
         "history": history,

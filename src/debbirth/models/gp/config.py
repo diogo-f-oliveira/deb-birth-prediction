@@ -11,6 +11,7 @@ from ...data.schema import DatasetSpec
 from ...utils.paths import resolve_repo_path
 from ...utils.config import save_config_json
 from ...formulations import validate_temperature
+from ...evaluate.operating_point import validate_recall_target, validate_threshold_delta
 from ...data.load import SPLIT_TYPES
 
 
@@ -97,8 +98,13 @@ class TrainGPConfig:
     num_workers: int = 1
     boundary_temperature: float = 1.0
     scaling_type: str = "none"  # The historical GP path is explicitly unscaled.
+    # High-recall validation metrics and the frozen operating threshold (T08E, docs/tuning_metrics.md).
+    recall_target: float = 0.99
+    threshold_delta: float = 0.05
 
     def __post_init__(self):
+        validate_recall_target(self.recall_target)
+        validate_threshold_delta(self.threshold_delta)
         object.__setattr__(self, "data_dir", resolve_repo_path(self.data_dir))
         if self.scaling_type != "none":
             raise ValueError("The current GP adapter supports only scaling_type='none'.")

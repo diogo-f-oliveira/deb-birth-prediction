@@ -204,7 +204,7 @@ The target is practical feasibility: retain negative labels for get_lb2 timeouts
 - [ ] **TODO** | Dependencies: T02, T05, and T06 pilot runs; T06B and T06C before finalizing the protocol.
 - Write the experiment matrix, matched split/subset identities, preprocessing choices, weighting, selection metrics, seed list, and tuning budgets before full training. Use pilot runtime to set practical budgets. Include repeated training seeds and distinguish archived benchmarks from models retrained under the new protocol.
 - Require T06B's revised GP function set/feature settings and T06C's unweighted defaults in the final new-model configs. Weighted or old-function-set comparisons must be explicit historical benchmarks or separately identified experiments.
-- Use validation macro-F1 for classification model selection unless a documented research reason favors another metric. Report MCC and per-class errors as well. **Update (2026-11-28):** such a reason now exists. Select on the high-recall metrics in `docs/tuning_metrics.md`, implemented in T08E, once that task is done. Reserve test results for the finalized comparison.
+- Use validation macro-F1 for classification model selection unless a documented research reason favors another metric. Report MCC and per-class errors as well. **Update (2026-11-28):** such a reason now exists. Select on the high-recall metrics in `docs/tuning_metrics.md`, implemented in T08E; the tuner now defaults to `pauc_recall`. Reserve test results for the finalized comparison.
 - Separate training temperature from post-training calibration. If training temperature is searched, fit each candidate on training data and select using validation data. If fitting a post-training temperature with fixed `F`, minimize validation log loss (state weighting); macro-F1 at the zero-margin threshold cannot select temperature because positive temperature does not move that boundary.
 - State whether any extra operating threshold is tuned, and report it separately from the canonical strict `margin > 0` decision. Do not confuse class-weighted scores with calibrated probabilities under the original class prevalence.
 - Record whether NN comparison uses the last epoch or a validation-selected checkpoint. Save the resolved experiment settings and selected epoch with each run so the comparison can be reproduced.
@@ -304,6 +304,16 @@ conda run -n debbirth python -m src.debbirth.train --model nn --formulation boun
 - The default policy keeps the last generation's best raw-loss program, with the number of generations tuned. This mirrors final-epoch NN checkpoints under dropout. Alternatives include selecting across generations or among final-generation candidates by validation loss/macro-F1, or by parsimony-penalized fitness. They change model selection and need retained programs, so treat them as an explicit tuning choice, not a silent default.
 - If pursued, compare policies on validation data only with matched budgets. Record the policy, metric and selected generation with each run, and keep the last-generation policy as the reference.
 - **Done when:** a recorded decision either keeps last-generation selection with rationale, or implements a selectable policy that resolves in configs/tuning and is validated on a small run.
+- **Discussion (2026-11-28, no decision yet):**
+  - **The best program is lost.** The user reports that the best program is lost at least once in most runs. Evolution also often stagnates with no further improvement; diversity is tracked in T08F.
+  - **gplearn behaviour,** from reading the installed `genetic.py`:
+    - there is no elitism;
+    - with `low_memory=False`, gplearn sets programs that are not ancestors of the current population to `None`, so a lost best program is not retained;
+    - the final `_program` comes from a `fitness` list computed before `_verbose_reporter` runs.
+  - **Leading option:** best program across generations by raw training loss (option B). It never does worse than the last generation on training loss and uses no validation data. It has to keep its own reference to the best program in the generation hook.
+  - **Possible elitism:** an opt-in hook that copies the best-so-far program into the worst slot. It is exact here because `max_samples=1.0` and parsimony is fixed. It would change the hook's "must not change evolution" contract, so it must be explicit and off by default.
+  - **Not chosen:** selecting a generation on validation E, because E rests on about 84 positives and an argmax over generations exploits that noise.
+  - **Alternative backend.** The user considers gplearn limiting and may move to DEAP (Notion task "Algorithmic improvements to GP"). Keep gplearn-specific work small.
 
 ### T08D - Log validation progress at every training step
 
@@ -370,7 +380,7 @@ conda run -n debbirth python -m src.debbirth.train --model nn --formulation boun
 
 ### T08E - Application-driven tuning metrics
 
-- [ ] **TODO** | Dependencies: T08B (tuner), T08D (shared metrics/progress). Feeds T08's selection rules and T09.
+- [x] **DONE** (2026-11-28) | Dependencies: T08B (tuner), T08D (shared metrics/progress). Feeds T08's selection rules and T09.
 - **Rationale.** The models will be deployed in DEB calibration and as a feasibility loss for NN training. False rejections must be rare, and the model must be reliable across the whole LHS domain, so `f1_macro` and precision are unsuitable objectives. `docs/tuning_metrics.md` gives the definitions, the threshold procedure and the reasoning.
 - **Metrics.** Add, as `BinaryMetrics` fields so `run_search` can select them:
   - D: specificity at a fixed feasible recall, `TNR(tau_r)`;
@@ -382,6 +392,38 @@ conda run -n debbirth python -m src.debbirth.train --model nn --formulation boun
 - **Regional diagnostics.** Report recall per `(log gamma, k)` cell at the global `tau`, plus the worst cell, using coarse cells with a minimum positive count. Promote this to a selection constraint only if selected trials show regional failures.
 - **Out of scope.** The training loss stays BCE. Margin quality for feasibility-loss use (gradient direction, saturation, spurious feasible islands) is a separate check on final candidates.
 - **Done when:** D, E, `tau_r` and per-cell recall are computed in the shared evaluation code and selectable as tuning objectives. A tiny GP and NN search runs with E as the objective. A selected run saves the frozen threshold and its bound parameters. One direct check confirms D/E on a hand-computable example and their invariance to a post-hoc temperature.
+- **Result (2026-11-28):**
+  - **Module.** `src/debbirth/evaluate/operating_point.py` holds D, E, `tau_r`, the order-statistic frozen threshold and regional recall. Thresholds are the largest positive score strictly below an order statistic, so tied positive scores cannot raise the miss count above the allowance. E is the exact integral of the step ROC curve over recall `[r, 1]`.
+  - **Metrics.** `BinaryMetrics` gains `recall_target`, `tnr_at_recall`, `pauc_recall`, `recall_threshold` and `tpr_at_threshold`, computed from logits in GP final/progress evaluation, `ParameterPredictor.evaluate_prepared` and NN validation. Older metric JSON files still load.
+  - **Configs.** Both training configs gain `recall_target = 0.99` and `threshold_delta = 0.05`; they are not searchable.
+  - **Run outputs.** Both trainers save `metrics/operating_point.json`: `tau_r`, the frozen threshold (`tau`, `k`, bound, validation TPR/TNR) and per-cell recall at both thresholds (k < 1 / k >= 1 by log-gamma quartile, minimum 200 positives). The progress table prints `pAUC`.
+  - **Tuning.** `run_search` defaults to `pauc_recall`. `trials.csv`/`best.json` add D, E, worst-cell recall and the frozen threshold; the tune scripts accept `--metric`.
+  - Regional promotion to a selection constraint was not needed yet and is not implemented.
+- **Checks** (`experiments/validate_t08e.py`, in `debbirth`):
+  - **Definitions.**
+    - Hand example: D = 0.5, E = 0.25, tau = 2, TPR = 0.8.
+    - 30 random cases (10 with ties) match brute-force D/E; they are unchanged by a 2.5x score rescaling (post-hoc temperature), and only tau scales.
+    - `k = 70` for `n_pos = 8455`.
+    - In 2,000 simulated repetitions, the frozen tau kept true recall >= 0.99 in 96.5% of cases (target >= 95%).
+  - **Tiny searches** with E as the objective, 3 trials each, train/val only:
+    - GP boundary (population 100, 3 generations): `results/tune/2026-11-28T00-47-15_t08e_gp_check/`. Best pAUC 0.558, D 0.656; frozen tau -1.31 (k = 70, val TPR 0.9917); worst cell recall at `tau_r` 0.953 against a global 0.990.
+    - NN normalized (2 epochs): `results/tune/2026-11-28T00-48-39_t08e_nn_check/`. Best pAUC 0.946, D 0.968.
+  - **Reload.** Reloaded selected runs reproduce their saved `operating_point.json` exactly. The NN epoch-loop metrics equal the predictor's.
+  - **Existing scripts.** `validate_gp_formulations` and `validate_nn_formulations` pass after passing logits to their comparisons. `validate_t06a`'s assertion was updated the same way but not rerun. Archived GP/NN metric JSON files load.
+
+### T08F - Measure GP population diversity
+
+- [ ] **TODO** | Dependencies: T08D (generation hook and `progress.csv`). Requested by the user on 2026-11-28. It informs T08C and any later diversity mechanism or backend change.
+- **Goal:** tell whether GP stagnation comes from a loss of diversity (takeover by copies of a few programs) or from a loss plateau with a diverse population. Measure only; diversity mechanisms such as immigrants, duplicate replacement or islands are separate follow-ups.
+- **Per-generation columns** in `progress.csv`, computed in the existing hook from the population:
+  - genotypic: fraction of unique programs by expression string, and the share of the most common program;
+  - phenotypic: fraction of distinct raw training-fitness values (rounded), and optionally the fraction of distinct output signatures on a fixed, seeded subsample of training rows. Syntactically different programs such as `x` and `x + 0` can be the same function, so phenotype is the more meaningful measure;
+  - size: mean and spread of program length, as a bloat indicator.
+- **Constraints:**
+  - It must not change evolution: the final program must be identical with the measure on and off.
+  - Record the per-generation overhead, and add a config switch if the phenotypic measure is costly.
+  - Never use validation data.
+- **Done when:** small normalized and boundary GP runs write the columns, the final program is unchanged with them on and off, and one longer run is inspected to see whether diversity collapses before training loss stagnates.
 
 ### T09 - Train, tune, and compare the models
 
@@ -473,6 +515,8 @@ conda run -n debbirth python -m src.debbirth.train --model nn --formulation boun
 
 ## Progress and decisions
 
+- **2026-11-28:** Discussed T08C with the user and recorded the findings in the task; no decision or code yet. Added T08F (GP population diversity measure) at the user's request. The user wants no ephemeral constants in GP; the shipped configs already use `const_range=None` with fixed named constants. GP algorithmic improvements, including a possible move to DEAP, are tracked as a Notion task.
+- **2026-11-28:** Completed T08E: high-recall D/E metrics, frozen order-statistic thresholds and regional recall in `evaluate/operating_point.py`. Every run saves `metrics/operating_point.json`, and the tuner defaults to `pauc_recall`. Tiny GP/NN searches and direct definition checks passed. A tiny GP already showed a worst cell recall of 0.953 against a global 0.990.
 - **2026-11-28:** Decided the tuning objective with the user. The models will be deployed in calibration and as an NN feasibility loss, so the objective must make false rejections rare, be reliable across the LHS domain, and not depend on prevalence; paper comparability is irrelevant. Recorded specificity at fixed recall (D), high-recall partial AUROC (E), an order-statistic rule for the frozen threshold, and regional diagnostics in `docs/tuning_metrics.md`. Added T08E to implement them. Planning and documentation only.
 - **2026-10-04:** Completed T08B: `src/debbirth/tuning.py` with example scripts `experiments/tune_{gp,nn}.py` (Ray Tune 2.58 + HyperOpt 0.3, now in `requirements.txt`). Per the user: every trial is a saved run, the selected trial is the artifact (no retraining), and `calibrate.py` is removed. Tiny GP/NN searches completed; their selected trials reloaded and reproduced exactly through the CLI.
 - **2026-10-03:** Added `--no-save` to the T08A CLI at the user's request: in-memory training and validation with printed progress and no directory or files. CLI and docs only; trainers unchanged.

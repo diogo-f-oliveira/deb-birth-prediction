@@ -142,7 +142,8 @@ def check_evaluation(predictors, val_frame):
         metrics = predictor.evaluate_prepared(split)
         details = predictor.predict_prepared(split)
         assert asdict(metrics) == asdict(metrics_from_predictions(split.labels, details["probability"],
-                                                                  y_pred=details["prediction"]))
+                                                                  y_pred=details["prediction"],
+                                                                  scores=details["logit"]))
         thresholded = predictor.evaluate_prepared(split, probability_threshold=0.3)
         assert thresholded.tp + thresholded.fn == metrics.tp + metrics.fn
         if sub:

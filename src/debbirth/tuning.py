@@ -53,7 +53,10 @@ NN_WIDTH_GROUP = ("n_layers", "width")  # -> hidden_dims = [width] * n_layers
 MANAGED_KEYS = ("seed", "data_spec", "data_dir", "data_splits", "outdir", "run_name")
 INT_KEYS = {"population_size", "generations", "tournament_size", "progress_every", "verbose", "num_workers",
             "epochs", "batch_size", "n_layers", "width"}
-SUMMARY_METRICS = ("f1_macro", "mcc", "recall_pos", "recall_neg", "fp", "fn", "log_loss")
+SUMMARY_METRICS = ("pauc_recall", "tnr_at_recall", "tpr_at_threshold", "worst_cell_recall", "frozen_tau",
+                   "frozen_val_tpr", "frozen_val_tnr", "f1_macro", "mcc", "recall_pos", "recall_neg", "fp", "fn",
+                   "log_loss")
+DEFAULT_OBJECTIVE = "pauc_recall"  # T08E: high-recall partial AUROC; see docs/tuning_metrics.md
 
 
 def allowed_keys(family):
@@ -237,20 +240,27 @@ def _trial(config, *, family, prepared, data_metadata, search):
     _write_json(outdir / "trial.json", {
         "search": search["name"], "search_dir": search["search_dir"], "trial_id": trial_id, "params": params,
         "changed_fields": changed_fields(config_dict(base), config_dict(output["train_config"]))})
-    report = {**asdict(output["val_metrics"]), "run_dir": portable_path(outdir)}
+    operating = output["operating_point"]
+    frozen = operating["frozen_threshold"]
+    report = {**asdict(output["val_metrics"]), "run_dir": portable_path(outdir),
+              "worst_cell_recall": operating["regional_recall_at_selection_threshold"]["worst_cell_recall"],
+              "frozen_tau": frozen["tau"], "frozen_k": frozen["k"], "frozen_val_tpr": frozen["val_tpr"],
+              "frozen_val_tnr": frozen["val_tnr"]}
     if family == "nn":
         report["selected_epoch"] = output["selected_epoch"]
     tune.report(report)
 
 
-def run_search(*, family, base_config, space, name, num_samples, metric="f1_macro", mode="max", search_seed=0,
+def run_search(*, family, base_config, space, name, num_samples, metric=DEFAULT_OBJECTIVE, mode="max", search_seed=0,
                max_concurrent=None, cpus_per_trial=None, points_to_evaluate=None, script=None,
                tune_root="results/tune"):
     """Run a HyperOpt search over `space` starting from the base experiment JSON.
 
     Every trial is saved as a complete run; the best completed trial by the
     validation `metric` (first in trial order on ties) is recorded in best.json.
-    No test evaluation and no retraining are performed.
+    The default objective is the high-recall pAUC at the base config's
+    recall_target; each trial also saves its frozen operating threshold
+    (metrics/operating_point.json). No test evaluation and no retraining.
     """
     from importlib.metadata import version
 
@@ -300,6 +310,7 @@ def run_search(*, family, base_config, space, name, num_samples, metric="f1_macr
         "script": _file_identity(script),
         "space": describe_space(space), "points_to_evaluate": list(points_to_evaluate or ()),
         "objective": {"metric": metric, "mode": mode, "split": "val",
+                      "recall_target": base.recall_target, "threshold_delta": base.threshold_delta,
                       "ties": "first completed trial in trial-id order"},
         "budget": {"num_samples": num_samples, "max_concurrent": max_concurrent, "cpus_per_trial": cpus_per_trial},
         "search_algorithm": {"name": "HyperOptSearch (TPE)", "random_state_seed": search_seed,
@@ -382,6 +393,7 @@ def summarize_search(search_dir, family, formulation, space, results, metric, mo
         "trial_id": row["trial_id"], "objective": {"metric": metric, "mode": mode, "value": value, "split": "val"},
         "params": {key: row[key] for key in space}, "metrics": {key: row[key] for key in SUMMARY_METRICS},
         "run_dir": row["run_dir"], "saved_config": saved,
+        "operating_point": f"{row['run_dir']}/metrics/operating_point.json",
         "reproduce": f"python -m src.debbirth.train --model {family} --formulation {formulation} --config {saved}",
         "completed_trials": len(scored), "total_trials": len(rows),
     }

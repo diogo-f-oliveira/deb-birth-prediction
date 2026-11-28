@@ -17,6 +17,7 @@ from .data import load_data_pytorch, tensor_data_from_prepared
 from ...data.scalers import save_scaler, TorchStandardScaler, load_scaler
 from ...evaluate.metrics import compute_pos_weight, EpochBinaryMetrics
 from ...evaluate.predict import evaluate_pytorch_binary_classifier, logits_from_batch
+from ...evaluate.operating_point import operating_point_report, save_operating_point
 from ...evaluate.progress import PROGRESS_FILENAME, ProgressLogger
 from ...utils.pytorch import set_seed, resolve_device
 from ...utils.config import validate_training_mode
@@ -253,7 +254,8 @@ def train_net(cfg: TrainDEBBirthNetConfig, save: bool = False, *, prepared=None,
             eval_start = perf_counter()
             val_metrics, val_loss, val_bce = evaluate_pytorch_binary_classifier(
                 model, dataloaders['val'], loss_fn, device=device,
-                formulation=cfg.data_spec.formulation, temperature=cfg.boundary_temperature, return_bce=True)
+                formulation=cfg.data_spec.formulation, temperature=cfg.boundary_temperature, return_bce=True,
+                recall_target=cfg.recall_target)
             val_eval_s = perf_counter() - eval_start
             if not np.isfinite(val_loss):
                 raise FloatingPointError("Validation must contain rows with finite loss.")
@@ -280,10 +282,15 @@ def train_net(cfg: TrainDEBBirthNetConfig, save: bool = False, *, prepared=None,
         model.load_state_dict(selected_state)
     model.eval()
     data_metadata["selected_epoch"] = selected_epoch
+    # Operating thresholds of the selected weights on validation (T08E).
+    predictor = NNPredictor(model, cfg, scaler)
+    operating_point = operating_point_report(prepared["val"], predictor.predict_prepared(prepared["val"])["logit"],
+                                             recall_target=cfg.recall_target, delta=cfg.threshold_delta)
     # Save the selected weights and their corresponding metrics.
     if save:
         cfg = save_run_results(cfg, history, model, scaler, data_metadata=data_metadata,
                                selected_epoch=selected_epoch)
+        save_operating_point(cfg.outdir, operating_point)
 
     # Pack and return
     return {
@@ -295,7 +302,8 @@ def train_net(cfg: TrainDEBBirthNetConfig, save: bool = False, *, prepared=None,
         "data_metadata": data_metadata,
         "val_metrics": next(row for row in history if row.epoch == selected_epoch),
         "selected_epoch": selected_epoch,
-        "predictor": NNPredictor(model, cfg, scaler),
+        "operating_point": operating_point,
+        "predictor": predictor,
         "scaled_input_data": scaled_input_data,
         "targets": targets,
         "dataloaders": dataloaders,

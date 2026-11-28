@@ -45,7 +45,8 @@ def gp_validation_callback(logger, split, cfg):
             predictor = GPPredictor(engine, spec, program=program)
         try:
             details = predictor.predict_prepared(split)
-            metrics = metrics_from_predictions(split.labels, details["probability"], y_pred=details["prediction"])
+            metrics = metrics_from_predictions(split.labels, details["probability"], y_pred=details["prediction"],
+                                               scores=details["logit"], recall_target=cfg.recall_target)
             val_bce = bce_from_logits(split.labels, details["logit"])
         except (ValueError, FloatingPointError):
             # Nonfinite validation outputs: record the step rather than stopping evolution.

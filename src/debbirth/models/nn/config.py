@@ -9,6 +9,7 @@ from ...data.schema import DatasetSpec
 from ...utils.paths import resolve_repo_path
 from ...utils.config import save_config_json
 from ...formulations import validate_temperature
+from ...evaluate.operating_point import validate_recall_target, validate_threshold_delta
 from ...data.load import SPLIT_TYPES
 
 
@@ -46,8 +47,13 @@ class TrainDEBBirthNetConfig:
     checkpoint_selection: str = "final_epoch"  # final_epoch | best_val_loss
     # Validation row every n epochs (and the last); 0 disables (T08D). Validation still runs every epoch.
     progress_every: int = 1
+    # High-recall validation metrics and the frozen operating threshold (T08E, docs/tuning_metrics.md).
+    recall_target: float = 0.99
+    threshold_delta: float = 0.05
 
     def __post_init__(self):
+        validate_recall_target(self.recall_target)
+        validate_threshold_delta(self.threshold_delta)
         object.__setattr__(self, "data_dir", resolve_repo_path(self.data_dir))
         if self.outdir is not None:
             object.__setattr__(self, "outdir", resolve_repo_path(self.outdir))

@@ -67,7 +67,8 @@ def verify_run(result, physical_val):
         expected_losses *= np.where(val.labels == 1, cfg.pos_weight, 1)
     np.testing.assert_allclose(loss, expected_losses.mean(), rtol=2e-6, atol=2e-6)
     np.testing.assert_allclose(loss, result["val_metrics"].val_loss, rtol=2e-6, atol=2e-6)
-    expected = metrics_from_predictions(val.labels, details["probability"], y_pred=details["prediction"])
+    expected = metrics_from_predictions(val.labels, details["probability"], y_pred=details["prediction"],
+                                        scores=details["logit"])
     for key, value in asdict(expected).items():
         np.testing.assert_allclose(getattr(metrics, key), value, rtol=2e-6, atol=2e-6)
     saved_metrics = json.loads((result["outdir"] / "metrics/val_metrics.json").read_text())

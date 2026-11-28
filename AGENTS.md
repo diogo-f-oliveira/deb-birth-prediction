@@ -62,7 +62,7 @@ Follow `docs/next_steps.md`, implementing the part relevant to the user's curren
 - `src/debbirth/data/`: MATLAB simulation generators; Python schema, loading, splitting, and scaling. Centralize reusable transformations here rather than duplicating notebook formulas.
 - `src/debbirth/formulations.py`: learned-output, boundary-margin, logit, and strict decision semantics. Formulation identifiers are `full_par`, `normalized`, and `boundary`.
 - `src/debbirth/models/gp/`: configuration, custom primitives/constants, training, and symbolic/MATLAB export.
-- `src/debbirth/tuning.py` and `experiments/tune_{gp,nn}.py`: JSON-based hyperparameter search for both families (T08B), with search spaces in the scripts. It replaced the former GP tuner `calibrate.py`. Hyperparameter search is not probability calibration.
+- `src/debbirth/tuning.py` and `experiments/tune_{gp,nn}.py`: JSON-based hyperparameter search for both families (T08B), with search spaces in the scripts. It replaced the former GP tuner `calibrate.py`. Hyperparameter search is not probability calibration. T08E: the default objective is the high-recall pAUC `pauc_recall` (E) at the config's `recall_target`. `evaluate/operating_point.py` defines it, together with specificity at fixed recall (D), the order-statistic frozen threshold and regional recall; each run saves `metrics/operating_point.json`. See `docs/tuning_metrics.md`.
 - `src/debbirth/models/nn/`: PyTorch architecture, configuration, training, and loading.
 - `src/debbirth/evaluate/` and `src/debbirth/plot/`: shared metrics, comparisons, and decision-boundary plots.
 - `src/debbirth/utils/results.py`: run-directory and figure-output helpers.
