@@ -202,7 +202,9 @@ Their labels therefore come from valid solutions.
 
 **Reproducibility.** The 53 rows sit at small $k$ ($1.1\times10^{-4}$ to $0.036$) and small $g$ (0.001 to 0.026). Most have $v_H^b > 1$, so fzero starts at $l_b = (v_H^b)^{1/3} > 1$. The original run solved them; today's MATLAB and DEBtool do not.
 
-Regenerating the data in today's environment, even with the fixed generator, would label these points infeasible. 3,720 similar rows did reproduce, so this is not a deterministic rule. The practical target therefore depends on the environment in this corner. The dataset's original versions were not recorded. T16's bracketed solver would remove this dependence.
+Regenerating the data in today's environment, even with the fixed generator, would label these points infeasible. 3,720 similar rows did reproduce, so this is not a deterministic rule. The practical target therefore depends on the environment in this corner. The dataset's original versions were not recorded.
+
+**A bracketed search removes this dependence.** For all 53 rows, fzero bracketed by the (P6) interval, $\min(\nu_b^{1/3}, (k\nu_b)^{1/3}) < \lambda_b < \min(1, \max(\nu_b^{1/3}, (k\nu_b)^{1/3}))$ with default ODE options, recovers the stored $l_b$ to $10^{-9}$ relative, with exit flag 1, in about 0.01 s per row. This was a scratch check, not a committed script. The bracketed search is the basis of T16.
 
 ## Remaining T14 work
 
