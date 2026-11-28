@@ -238,7 +238,25 @@ The proven bounds leave $\nu_b$ undecided between $L$ and $U = 1/k$. Here $L = 1
   - There the boundary sits near $1/k$, at the top of the band (Figure above, $t \approx 1$). So the proven lower bound is very loose.
 - **$k = 1$:** the width is zero, since $\Psi = 1$.
 
-**For T15.** $F = L + (U - L)\,\sigma(G)$ is linear in $\sigma$ on the log scale. Where the band spans about 10 decades and the boundary sits within a few hundredths of a decade of $U$, $\sigma(G)$ must be about 0.995 or more, so $G \gtrsim 5$. That is within reach of a network, but it is in the sigmoid's flat tail, where a unit change in $G$ moves $F$ by less than 0.05 decades. Check gradients and GP fitness there, as T15 already notes.
+**For T15.** Write $W = U - L$ and $p = \sigma(G)$, so $F = L + W p$, and $p$ is the boundary's relative position in the band. A model must reach $G = \operatorname{logit}(p)$, and $\partial F/\partial G = W p(1-p)$ scales every gradient that reaches $G$. Estimates use the observed boundary from the $k > 1$ table (midpoint of the highest feasible and lowest valid-infeasible $t$):
+
+| $\gamma$ | $k$ | $W$ (decades) | $p$ | $G$ | $\partial F/\partial G$ (nats) | mid-band slope $W/4$ / actual | $G$ with $L = -3\log k$ |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.003 | 1.25 | 5.6 | 0.9993 | 7.3 | 0.009 | 360× | 3.9 |
+| 0.003 | 8.5 | 9.2 | 0.998 | 6.2 | 0.043 | 120× | 4.6 |
+| 3.2 | 1.25 | 0.27 | 0.40 | −0.4 | 0.15 | 1× | −1.7 |
+| 3.2 | 8.5 | 2.2 | 0.25 | −1.1 | 0.94 | 1.3× | −2.0 |
+| 316 | 1.25 | 0.19 | 0.034 | −3.3 | 0.015 | 8× | −3.5 |
+| 316 | 8.5 | 1.9 | 0.014 | −4.3 | 0.059 | 18× | −4.4 |
+
+- **Both bounds are tight at opposite ends of $\gamma$.** The boundary sits at the top of the band at small $\gamma$ (observed $\Psi \approx 1/k$) and at the bottom at large $\gamma$, where $\lambda_{\mathrm{low}}^3 \to k^{-3} \leftarrow \Psi$ (Corollary 4). The same holds for $k < 1$ as $\gamma \to \infty$, where $\Psi \to 1 = L$. So $G \to \pm\infty$ at the $\gamma$ extremes, whatever squashing function replaces $\sigma$. Within the sampled range, $G$ must span roughly −4 to +7.
+- **The magnitude is not the problem; the gradient scale is.** At small $\gamma$, a unit of $G$ moves $F$ by 0.01–0.04 nats, 100–360 times less than mid-band. At large $\gamma$ it is 8–18 times less. Precision is not at risk, since an error of 1 in $G$ is a small error in $F$. Learning, however, is: shared network weights, or a GP's fitness, receive almost no signal from these regions once they are roughly right. Expect the $\gamma$ extremes to converge last and to need more epochs or generations, and expect weak selection pressure there for GP.
+- **$k \to 1$.** $W \to 0$ pins $F$ to $\log\Psi = 0$ regardless of $G$, as intended.
+- **The conjectured $L = -3\log k$** reduces the small-$\gamma$ demand ($G$ of 4–4.6 instead of 6–7, and a narrower band). It does nothing at large $\gamma$, it is unproven, and it conflicts with the practical labels in the $k > 7$ corner.
+- **Mitigations to compare in T15:**
+  - more training steps or a learning-rate schedule;
+  - a fixed gain $F = L + W\sigma(aG)$, which shrinks the required range of $G$ but leaves the relative slopes unchanged;
+  - reporting the reached range of $G$ and regional recall at both $\gamma$ extremes against the unconstrained boundary model.
 
 ## Where solver failures sit
 
