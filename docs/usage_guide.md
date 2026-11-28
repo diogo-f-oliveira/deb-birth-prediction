@@ -358,7 +358,7 @@ From Python, call `run_search(family=..., base_config=..., space=..., name=..., 
   - `trials.csv` and `best.json`.
 - **Selection.** The objective is validation `f1_macro` (max) by default; any `BinaryMetrics` field can be used. On ties, the first trial in trial-id order wins. The selected trial is the final artifact: it is not retrained. `best.json` gives the command that reproduces it through the training CLI.
 - **Reproducibility.** Each trial is reproducible from its saved config. With concurrent trials, HyperOpt's sequence of proposals depends on completion order, so the search itself is not exactly repeatable.
-- **Temperature.** `boundary_temperature` can be searched as a training temperature: each candidate is fit on train and selected on validation. Whether to search it, and post-training calibration, are T08 decisions.
+- **Temperature.** `boundary_temperature` is searched as a training temperature: it is fixed within each trial, each candidate is fit on train and selected on validation. Both example scripts add `loguniform(0.1, 2.0)` for boundary formulations only, since other formulations reject a non-default temperature. It is not a learned parameter. Post-training calibration remains a T08 decision.
 
 ## 6. Loading a saved run and predicting
 

@@ -425,6 +425,30 @@ conda run -n debbirth python -m src.debbirth.train --model nn --formulation boun
   - Never use validation data.
 - **Done when:** small normalized and boundary GP runs write the columns, the final program is unchanged with them on and off, and one longer run is inspected to see whether diversity collapses before training loss stagnates.
 
+### T08G - Improve the NN training schedule
+
+- [ ] **TODO** | Dependencies: T08B (tuner), T08D (`progress.csv`). Requested by the user on 2026-11-28. Independent of T15; fixes NN search ranges for T08 and must be done before T09.
+- **Motivation:** NN training uses AdamW at a constant learning rate for a fixed 50 epochs (100 for `full_par`). With 2-4 inputs and about 160k training rows, the limit is more likely optimization than overfitting, and a schedule often matters as much as the architecture.
+- **Diagnose first:** compare `train_loss` and `val_loss` in existing NN `progress.csv` files (T08B/T08E checks and T05 runs). Note whether validation loss is still falling at the last epoch and how noisy it is. This shows whether the budget, the step size or capacity is the limit.
+- **Implement** as `TrainDEBBirthNetConfig` fields whose defaults reproduce current training exactly:
+  - `lr_schedule`: `"constant"` (default), `"cosine"` (decay to a configurable fraction of `lr`, optional linear warmup) and `"onecycle"`. Step per batch or per epoch, documented. Avoid `ReduceLROnPlateau` by default because it lets validation data steer training; if added, record that it does.
+  - Optional gradient-norm clipping (default off).
+  - Save the schedule and per-epoch learning rate (an `lr` column in `progress.csv`) with each run.
+- **Interactions:** with `best_val_loss`, a decaying schedule usually puts the selected epoch near the end; record the selected epoch. The epoch budget and schedule must stay comparable across formulations for T09.
+- **Tuning:** add the schedule, epoch budget and wider batch sizes to `experiments/tune_nn.py`. Keep the budget recorded so sample-efficiency comparisons (T10) stay matched.
+- **Done when:** the options exist with unchanged default behavior (one direct check that a default run reproduces the previous `progress.csv`), and short normalized and boundary runs compare constant and scheduled training at the same epoch budget on validation. Findings and the chosen defaults/search ranges are recorded here.
+
+### T08H - Make the NN activation configurable
+
+- [ ] **TODO** | Dependencies: T08B (tuner). Requested by the user on 2026-11-28. Independent of T15 and T08G; must be done before T09 so the activation enters the final search spaces.
+- **Motivation:** ReLU makes the learned score and `F(gamma, k)` piecewise linear, while the true `log Psi` is smooth. A smooth activation may reach lower error with fewer parameters, which also helps inference cost. This is a hypothesis to test, not an established gain.
+- **Implement:**
+  - `DEBBirthNetConfig.activation` with default `"relu"`, so archived and existing NN runs load and predict unchanged. The activation has no parameters, so the state-dict layout is unchanged; saved configs record the activation.
+  - Options: `"relu"` (baseline) and `"silu"` (recommended candidate). Add `"tanh"` only with a matching Xavier/Glorot init, so the init follows the activation; record the init used.
+  - Reject unknown names at config construction.
+- **Tuning:** add `activation: tune.choice(["relu", "silu"])` to `experiments/tune_nn.py`.
+- **Done when:** default runs and archived-model predictions are unchanged, a SiLU run saves and reloads with identical predictions, and short normalized and boundary runs compare ReLU and SiLU on validation at matched settings. Record the findings here.
+
 ### T09 - Train, tune, and compare the models
 
 - [ ] **TODO** | Dependencies: T08, T08B, T06A, T06B, and T06C; T08A's CLI (`python -m src.debbirth.train`) is available for command-line execution.
@@ -514,6 +538,8 @@ conda run -n debbirth python -m src.debbirth.train --model nn --formulation boun
 - **Done when:** NN and GP bounded variants train, save, reload and predict through the existing workflows. A small run confirms the bounds hold on extreme inputs, `F(gamma, 1) = 0`, decisions are strict and probability decreases with maturity. The variant is included in the T08 protocol as an explicit comparison or ablation.
 
 ## Progress and decisions
+
+- **2026-11-28:** Discussed NN architecture improvements with the user. Added T08G (NN learning-rate schedule and epoch budget) and T08H (configurable activation, SiLU as a tuning choice against ReLU). Training temperature stays fixed per run and is searched, not learned. Ensembles are not being explored for now. Changed the example search spaces: NN dropout is now `choice([0, 0.05, 0.1, 0.2])` so no dropout is reachable, capacity extends to 4 layers and width 256, and boundary searches in both families add `boundary_temperature ~ loguniform(0.1, 2.0)`. A direct check confirmed the spaces pass the tuner's key checks and resolve to valid configs; no search was run.
 
 - **2026-11-28:** Reorganized validation scripts at the user's request. The reusable smoke checks moved to `experiments/checks/` (`gp_training`, `nn_training`, `tuning_metrics`); all three pass there. `gp_training` gained the archived-GP inference check from `validate_t06a`. Removed the one-off `validate_t06a.py`, which depended on git-ignored run directories and no longer ran, and `validate_t06bc.py`. Earlier entries keep the old script names.
 - **2026-11-28:** Discussed T08C with the user and recorded the findings in the task; no decision or code yet. Added T08F (GP population diversity measure) at the user's request. The user wants no ephemeral constants in GP; the shipped configs already use `const_range=None` with fixed named constants. GP algorithmic improvements, including a possible move to DEAP, are tracked as a Notion task.
