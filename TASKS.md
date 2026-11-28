@@ -208,6 +208,8 @@ The target is practical feasibility: retain negative labels for get_lb2 timeouts
 - Separate training temperature from post-training calibration. If training temperature is searched, fit each candidate on training data and select using validation data. If fitting a post-training temperature with fixed `F`, minimize validation log loss (state weighting); macro-F1 at the zero-margin threshold cannot select temperature because positive temperature does not move that boundary.
 - State whether any extra operating threshold is tuned, and report it separately from the canonical strict `margin > 0` decision. Do not confuse class-weighted scores with calibrated probabilities under the original class prevalence.
 - Record whether NN comparison uses the last epoch or a validation-selected checkpoint. Save the resolved experiment settings and selected epoch with each run so the comparison can be reproduced.
+- **NN epoch budget (from T08G).** With `best_val_loss`, a longer run is almost never worse on validation, so a search would just pick the most epochs. Fix the budget per formulation in the protocol instead of searching it. Use the same rule for every formulation, for example a budget at which the selected epoch is well before the end. T08G found normalized still improving at 60 epochs. With `final_epoch` (still the default, used by `nn_full_par.json`), overfitting can make longer runs worse, so the budget would become a real trade-off.
+- **Re-run the top search configurations on more seeds.** One-seed trial scores are noisy: in T08G the two seeds for one normalized setting differed by about as much as the settings did. After each search, re-train the top 10 configurations by the search objective on 5 training seeds (same splits and data, no test data). Select the configuration with the best mean validation objective, and report its mean and spread across seeds. Count these re-runs in the tuning budget.
 - **Done when:** a saved, runnable experiment specification defines the four main models, historical comparison, budgets, selection rules, and temperature treatment without test-data tuning.
 
 ### T08A - Add a small shared training CLI
@@ -485,6 +487,18 @@ conda run -n debbirth python -m src.debbirth.train --model nn --formulation boun
     | boundary | silu | 0.2066 / 0.2053 | 0.808 / 0.816 | 0.914 / 0.920 | 0.936 / 0.941 |
 
   - **Interpretation:** at this budget ReLU is better on every metric except one boundary pAUC (seed 43). The smoothness hypothesis is not supported here. All runs are undertrained, not overfit: training and validation BCE are almost equal, and the selected epoch is 26-30 of 30. SiLU may converge more slowly at a constant learning rate, so this is not a verdict at convergence. Keep both in the search and repeat the comparison after T08G. Boundary BCE includes the fixed-T term, so its loss is not directly comparable with the normalized one; the metric gap is large anyway.
+
+### T08I - Stop unpromising tuning trials early
+
+- [ ] **TODO** | Dependencies: T08B and T08D. Mainly for GP, whose trials are expensive; optional for NN.
+- **Current state.** The tuner (`src/debbirth/tuning.py`) uses HyperOpt (TPE) with no Ray trial scheduler. Each trial trains to its full budget and calls `tune.report` once, at the end. HyperOpt only chooses the next configuration from finished trials. The historical GP tuner (`calibrate.py`, commit `21f2046`) imported `ASHAScheduler` but passed `scheduler=None` and also reported once, so trial pruning was never active.
+- **Work.**
+  - Report the validation objective at intermediate steps: GP generations through the T08D generation hook, and NN epochs. Pruning compares trials on these values.
+  - Add an optional scheduler to `run_search`, off by default. ASHA is the obvious candidate; median stopping is an alternative. Record the scheduler and its settings in `search.json`.
+  - Mark pruned trials in `trials.csv` and keep their saved runs, so they are not mistaken for failed or completed trials. `best.json` must select only from completed trials.
+- **Comparability.** ASHA compares trials at the same step count, which penalizes configurations that start slowly but finish well. For GP this means large populations and strong parsimony. For NN it means cosine schedules, low learning rates and long warmup. Set the grace period with this in mind and state it in the protocol. Pruning must not use test data.
+- **Scope.** Pruning saves compute across trials; it is not early stopping within a run. Final-program selection (GP last generation) and NN checkpoint selection are unchanged.
+- **Done when:** small GP and NN searches with pruning enabled save intermediate reports, stop some trials, and keep pruned trials identifiable. A search with pruning off reproduces the current behavior. Measure the compute saved on a pilot GP search and record it.
 
 ### T09 - Train, tune, and compare the models
 
