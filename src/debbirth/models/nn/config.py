@@ -12,6 +12,9 @@ from ...formulations import validate_temperature
 from ...evaluate.operating_point import validate_recall_target, validate_threshold_delta
 from ...data.load import SPLIT_TYPES
 
+# Hidden-layer activations (T08H). relu and silu use Kaiming init; tanh uses Xavier init.
+NN_ACTIVATIONS = ("relu", "silu", "tanh")
+
 
 @dataclass
 class TrainDEBBirthNetConfig:
@@ -112,10 +115,15 @@ class DEBBirthNetConfig:
     hidden_dims: List[int] = None
     dropout: float = 0.1
     threshold: float = 0.5  # new hyperparameter: decision threshold for predict
+    # Hidden-layer activation (T08H). The default reproduces historical nets; configs saved
+    # without the field load as "relu". The init follows the activation (see structure.py).
+    activation: str = "relu"
 
     def __post_init__(self):
         if self.hidden_dims is None:
             object.__setattr__(self, "hidden_dims", [64, 32])
+        if self.activation not in NN_ACTIVATIONS:
+            raise ValueError(f"activation must be one of {NN_ACTIVATIONS}, got {self.activation!r}.")
         # validate threshold is in (0,1)
         if not (0.0 < self.threshold < 1.0):
             raise ValueError(f"threshold must be between 0 and 1 (exclusive), got {self.threshold}")

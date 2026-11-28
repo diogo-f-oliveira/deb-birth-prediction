@@ -47,7 +47,7 @@ GP_OPERATOR_GROUP = ("p_reproduction", "p_mutation_total", "mutation_u1", "mutat
 GP_OPERATOR_FIELDS = ("p_crossover", "p_subtree_mutation", "p_hoist_mutation", "p_point_mutation")
 NN_FIELDS = ("epochs", "batch_size", "lr", "weight_decay", "scaling_type", "checkpoint_selection",
              "boundary_temperature", "use_pos_weight", "progress_every", "num_workers", "device")
-NN_NET_FIELDS = ("hidden_dims", "dropout")
+NN_NET_FIELDS = ("hidden_dims", "dropout", "activation")
 NN_WIDTH_GROUP = ("n_layers", "width")  # -> hidden_dims = [width] * n_layers
 # Fixed by the base config or managed by the tuner; repeated training seeds belong to T09.
 MANAGED_KEYS = ("seed", "data_spec", "data_dir", "data_splits", "outdir", "run_name")

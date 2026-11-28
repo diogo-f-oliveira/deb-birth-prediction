@@ -20,6 +20,7 @@ def search_space(formulation):
         "weight_decay": tune.loguniform(1e-5, 1e-1),
         "batch_size": tune.choice([64, 128, 256, 512]),
         "dropout": tune.choice([0.0, 0.05, 0.1, 0.2]),  # discrete so that no dropout is reachable
+        "activation": tune.choice(["relu", "silu"]),  # T08H; relu is the historical baseline
         # hidden_dims = [width] * n_layers
         "n_layers": tune.choice([1, 2, 3, 4]),
         "width": tune.choice([16, 32, 64, 128, 256]),

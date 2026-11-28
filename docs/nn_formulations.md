@@ -44,6 +44,25 @@ weight batch means by row count, including the last partial batch. The former
 training report averaged batch means equally; this reporting correction does
 not change optimization.
 
+## Activation (T08H)
+
+`net_config.activation` selects the hidden-layer activation: `"relu"`
+(default, the historical network), `"silu"` or `"tanh"`. Unknown names are
+rejected. Configs saved before T08H have no field and load as `"relu"`; new
+runs save it. The activations have no parameters, so the state-dict layout is
+the same for all three.
+
+The weight init follows the activation and applies to every linear layer,
+including the output layer. `relu` and `silu` use Kaiming-uniform with the ReLU
+gain, as before. `tanh` uses Xavier-uniform with the tanh gain (5/3). Biases
+start at zero. A default-config run trains bit-identically to the pre-T08H code.
+
+ReLU makes the score and F piecewise linear in the scaled inputs. SiLU and
+tanh make them smooth. The example NN search chooses between `relu` and
+`silu`; `tanh` is available for direct experiments.
+
+## Temperature
+
 Temperature is fixed, finite and positive for each run. No calibration or
 temperature search was performed. Changing training temperature can change
 the learned F; adjusting temperature with fixed weights leaves the canonical

@@ -17,7 +17,7 @@ Develop normalized and critical-boundary birth-feasibility models for both GP an
 - Use conda `debbirth` for code execution. Prefer direct scientific checks and small experiments over new test files. Do not create package infrastructure or a general experiment framework just to complete this backlog.
 - This file is a development plan, not a request to start every experiment now. Execute the scope of the active user request; no background scheduling is implied.
 
-**Current task:** None. T01-T07, T06A, T06B, T06C, T08A, T08B and T08D are complete (T08D.1 plot pending, lower priority).
+**Current task:** None. T01-T07, T06A, T06B, T06C, T08A, T08B, T08D, T08E and T08H are complete (T08D.1 plot pending, lower priority).
 
 **Next action:** T06D before relying on simplified GP exports; T14 audit and T15 bounded boundary variant before finalizing T08; T08 before T09. Follow the active user request. JSON-based tuning (T08B) is available; T08 fixes the final search spaces and budgets.
 
@@ -440,7 +440,7 @@ conda run -n debbirth python -m src.debbirth.train --model nn --formulation boun
 
 ### T08H - Make the NN activation configurable
 
-- [ ] **TODO** | Dependencies: T08B (tuner). Requested by the user on 2026-11-28. Independent of T15 and T08G; must be done before T09 so the activation enters the final search spaces.
+- [x] **DONE** | Dependencies: T08B (tuner). Requested by the user on 2026-11-28. Independent of T15 and T08G; must be done before T09 so the activation enters the final search spaces.
 - **Motivation:** ReLU makes the learned score and `F(gamma, k)` piecewise linear, while the true `log Psi` is smooth. A smooth activation may reach lower error with fewer parameters, which also helps inference cost. This is a hypothesis to test, not an established gain.
 - **Implement:**
   - `DEBBirthNetConfig.activation` with default `"relu"`, so archived and existing NN runs load and predict unchanged. The activation has no parameters, so the state-dict layout is unchanged; saved configs record the activation.
@@ -448,6 +448,19 @@ conda run -n debbirth python -m src.debbirth.train --model nn --formulation boun
   - Reject unknown names at config construction.
 - **Tuning:** add `activation: tune.choice(["relu", "silu"])` to `experiments/tune_nn.py`.
 - **Done when:** default runs and archived-model predictions are unchanged, a SiLU run saves and reloads with identical predictions, and short normalized and boundary runs compare ReLU and SiLU on validation at matched settings. Record the findings here.
+- **Result (2026-11-28):** `DEBBirthNetConfig.activation` (`relu` default, `silu`, `tanh`) in `models/nn/config.py` and `structure.py`. relu/silu use Kaiming-uniform (ReLU gain), tanh Xavier-uniform (tanh gain), for every linear layer. `activation` is a tunable NN net field, and `experiments/tune_nn.py` chooses `relu`/`silu`. Documented in `docs/nn_formulations.md`. Checks:
+  - Small normalized and boundary default runs (3,000/1,000 rows, 4 epochs) gave identical loss histories, selected epochs and weight hashes on the pre-T08H commit `cc9c128` and the new code. The archived NN still reproduces its reference probabilities.
+  - SiLU and tanh runs of both formulations saved the activation and reloaded with identical predictions. Archived configs load as `relu`, and an unknown name is rejected. Initial weight bounds match Kaiming (0.1531 at fan-in 256) and Xavier-tanh (0.1804).
+  - **Comparison** on the full train/val splits (no test data): `[32, 32]`, no dropout, AdamW lr 1e-3, weight decay 1e-4, batch 256, 30 epochs, `best_val_loss`, T = 1, seeds 42/43. Run: `results/runs/2026-11-28T15-03-05-292590_t08h_compare/` (`summary.json`, script copy).
+
+    | Formulation | Activation | Val BCE (s42 / s43) | `pauc_recall` | `tnr_at_recall` | MCC |
+    | --- | --- | --- | --- | --- | --- |
+    | normalized | relu | 0.3262 / 0.3210 | 0.517 / 0.546 | 0.587 / 0.614 | 0.706 / 0.716 |
+    | normalized | silu | 0.3433 / 0.3505 | 0.499 / 0.504 | 0.565 / 0.567 | 0.690 / 0.677 |
+    | boundary | relu | 0.2037 / 0.2026 | 0.822 / 0.806 | 0.934 / 0.941 | 0.950 / 0.951 |
+    | boundary | silu | 0.2066 / 0.2053 | 0.808 / 0.816 | 0.914 / 0.920 | 0.936 / 0.941 |
+
+  - **Interpretation:** at this budget ReLU is better on every metric except one boundary pAUC (seed 43). The smoothness hypothesis is not supported here. All runs are undertrained, not overfit: training and validation BCE are almost equal, and the selected epoch is 26-30 of 30. SiLU may converge more slowly at a constant learning rate, so this is not a verdict at convergence. Keep both in the search and repeat the comparison after T08G. Boundary BCE includes the fixed-T term, so its loss is not directly comparable with the normalized one; the metric gap is large anyway.
 
 ### T09 - Train, tune, and compare the models
 
@@ -539,6 +552,7 @@ conda run -n debbirth python -m src.debbirth.train --model nn --formulation boun
 
 ## Progress and decisions
 
+- **2026-11-28:** Completed T08H: configurable NN activation with unchanged default training. In a 30-epoch matched comparison ReLU beat SiLU for both formulations, but all runs were still improving at the last epoch, so T08G should come before drawing a conclusion. Both stay in the search.
 - **2026-11-28:** Discussed NN architecture improvements with the user. Added T08G (NN learning-rate schedule and epoch budget) and T08H (configurable activation, SiLU as a tuning choice against ReLU). Training temperature stays fixed per run and is searched, not learned. Ensembles are not being explored for now. Changed the example search spaces: NN dropout is now `choice([0, 0.05, 0.1, 0.2])` so no dropout is reachable, capacity extends to 4 layers and width 256, and boundary searches in both families add `boundary_temperature ~ loguniform(0.1, 2.0)`. A direct check confirmed the spaces pass the tuner's key checks and resolve to valid configs; no search was run.
 
 - **2026-11-28:** Reorganized validation scripts at the user's request. The reusable smoke checks moved to `experiments/checks/` (`gp_training`, `nn_training`, `tuning_metrics`); all three pass there. `gp_training` gained the archived-GP inference check from `validate_t06a`. Removed the one-off `validate_t06a.py`, which depended on git-ignored run directories and no longer ran, and `validate_t06bc.py`. Earlier entries keep the old script names.

@@ -8,6 +8,10 @@ import torch.nn as nn
 from .config import DEBBirthNetConfig
 from ...formulations import output_to_logit, boundary_margin, validate_temperature
 
+# Parameter-free modules, so the state-dict layout does not depend on the activation.
+_ACTIVATION_LAYERS = {"relu": lambda: nn.ReLU(inplace=True), "silu": lambda: nn.SiLU(inplace=True),
+                      "tanh": nn.Tanh}
+
 
 class DEBBirthNet(nn.Module):
 
@@ -15,10 +19,11 @@ class DEBBirthNet(nn.Module):
         super().__init__()
         layers: List[nn.Module] = []
 
+        self.activation = cfg.activation
         in_dim = cfg.input_dim
         for h in cfg.hidden_dims:
             layers.append(nn.Linear(in_dim, h))
-            layers.append(nn.ReLU(inplace=True))
+            layers.append(_ACTIVATION_LAYERS[cfg.activation]())
             if cfg.dropout and cfg.dropout > 0:
                 layers.append(nn.Dropout(p=cfg.dropout))
             in_dim = h
@@ -33,9 +38,15 @@ class DEBBirthNet(nn.Module):
         self._init_weights()
 
     def _init_weights(self) -> None:
+        # relu (historical) and silu: Kaiming-uniform with the ReLU gain; SiLU is ReLU-like for
+        # large inputs, and the gain is the common choice. tanh: Xavier-uniform with the tanh gain.
+        # Every Linear, including the output layer, uses the same rule, as before.
         for m in self.modules():
             if isinstance(m, nn.Linear):
-                nn.init.kaiming_uniform_(m.weight, a=0.0, nonlinearity="relu")
+                if self.activation == "tanh":
+                    nn.init.xavier_uniform_(m.weight, gain=nn.init.calculate_gain("tanh"))
+                else:
+                    nn.init.kaiming_uniform_(m.weight, a=0.0, nonlinearity="relu")
                 if m.bias is not None:
                     nn.init.zeros_(m.bias)
 

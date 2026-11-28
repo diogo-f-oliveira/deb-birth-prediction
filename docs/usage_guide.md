@@ -342,7 +342,7 @@ From Python, call `run_search(family=..., base_config=..., space=..., name=..., 
 | Family | Direct keys (config fields) | Derived keys |
 | --- | --- | --- |
 | GP | `population_size`, `generations`, `tournament_size`, `parsimony_coefficient`, `init_depth`, `init_method`, `p_crossover`, `p_*_mutation`, `p_point_replace`, `function_set`, `constants`, `boundary_temperature`, `class_weights`, `progress_every`, `verbose`, `num_workers` | `tournament_fraction` gives `tournament_size = max(2, int(pop * fraction))`; `p_reproduction`, `p_mutation_total`, `mutation_u1`, `mutation_u2` (together) give `p_crossover = 1 - p_reproduction - p_mutation_total` and Dirichlet mutation shares |
-| NN | `epochs`, `batch_size`, `lr`, `weight_decay`, `scaling_type`, `checkpoint_selection`, `boundary_temperature`, `use_pos_weight`, `progress_every`, `num_workers`, `device`, `hidden_dims`, `dropout` | `n_layers`, `width` (together) give `hidden_dims = [width] * n_layers` |
+| NN | `epochs`, `batch_size`, `lr`, `weight_decay`, `scaling_type`, `checkpoint_selection`, `boundary_temperature`, `use_pos_weight`, `progress_every`, `num_workers`, `device`, `hidden_dims`, `dropout`, `activation` | `n_layers`, `width` (together) give `hidden_dims = [width] * n_layers` |
 
 - **Named sets.** `function_set` and `constants` accept a registered set name (`NAMED_FUNCTION_SETS`; `NAMED_CONSTANT_SETS`: `none`, `default`, `extended`, `extended_c0`) or a list of registered names.
 - **Rejected keys.** Unknown keys, a derived key combined with the field it determines, incomplete groups, and tuner-managed keys (`seed`, `data_spec`, `data_dir`, `data_splits`, `outdir`, `run_name`) are rejected. All trials share the base seed; repeated seeds are T09.
