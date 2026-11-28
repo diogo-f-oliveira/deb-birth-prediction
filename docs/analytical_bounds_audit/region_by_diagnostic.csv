@@ -1,0 +1,13 @@
+region,diagnostic,rows,feasible,infeasible
+A_proven_feasible,solved_valid,50334,50334,0
+B_conjectured,nonconvergence,175,0,175
+B_conjectured,solved_degenerate,168,0,168
+B_conjectured,solved_valid,7462,7462,0
+C_band,nonconvergence,29374,0,29374
+C_band,solved_degenerate,474,0,474
+C_band,solved_valid,53676,26748,26928
+C_band,timeout,299,0,299
+D_infeasible,nonconvergence,35772,0,35772
+D_infeasible,solved_degenerate,938,0,938
+D_infeasible,solved_valid,21010,0,21010
+D_infeasible,timeout,307,0,307

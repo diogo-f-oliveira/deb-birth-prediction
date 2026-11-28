@@ -1,0 +1,180 @@
+# Labels against the analytical bounds (T14)
+
+Started 2026-11-28 in conda `debbirth`. This report covers the region classification, label contradictions and the test of the conjectured bound $\Psi > k^{-3}$ for $k > 1$. The band-width map and the remaining coverage checks of T14 are still open (see the end).
+
+Labels are evidence about the get_lb2 practical target; they cannot prove the conjecture. It stays "Not established" in `docs/birth_equations.md`.
+
+## Reproduce
+
+```powershell
+conda run -n debbirth python experiments/audit_analytical_bounds.py
+```
+
+The [script](../experiments/audit_analytical_bounds.py) reads the three processed splits and never modifies them. It writes to `results/runs/analytical_bounds_audit/`, which Git ignores. Snapshots of its small outputs are in [analytical_bounds_audit/](analytical_bounds_audit/):
+
+- [summary.json](analytical_bounds_audit/summary.json): headline counts, source hashes, versions and code revision.
+- Cross-tabulations: [region_by_diagnostic.csv](analytical_bounds_audit/region_by_diagnostic.csv), [region_by_diagnostic_k_regime.csv](analytical_bounds_audit/region_by_diagnostic_k_regime.csv), [region_by_split.csv](analytical_bounds_audit/region_by_split.csv).
+- The length-bracket check: [p6_consistency.csv](analytical_bounds_audit/p6_consistency.csv).
+- Per-cell statistics for $k > 1$: [conjecture_band_position.csv](analytical_bounds_audit/conjecture_band_position.csv).
+- The 343 flagged rows: [flagged_rows.csv](analytical_bounds_audit/flagged_rows.csv).
+
+## Definitions
+
+The coordinates are $\gamma = g/f$, $\nu_b = v_H^b/f^3$ and $x_b = \gamma/(1+\gamma)$, all computed in the log domain. For $k > 1$, $\lambda_{\mathrm{low}} = x_b/(k-1+x_b)$.
+
+| Region | Condition | Status |
+| --- | --- | --- |
+| A, proven feasible | $\nu_b < 1$ ($k \le 1$), or $\nu_b < \lambda_{\mathrm{low}}^3$ ($k > 1$) | proven, (P14) |
+| B, conjectured feasible | $k > 1$ and $\lambda_{\mathrm{low}}^3 \le \nu_b < k^{-3}$ | feasible only if the conjecture holds |
+| C, band | other rows with $k\nu_b < 1$ | undetermined by the bounds |
+| D, proven infeasible | $k\nu_b \ge 1$ | proven, Corollary 3 |
+
+All inequalities are strict as written. Exact ties have probability zero under LHS sampling, so no tolerance is applied.
+
+For $k > 1$, the band position is
+
+$$
+t = \frac{\log(k^3\nu_b)}{2\log k} .
+$$
+
+$t = 0$ is the conjectured bound $k^{-3}$ and $t = 1$ is the proven upper bound $1/k$, so the conjecture says $\Psi$ corresponds to $t > 0$ for every $\gamma$.
+
+**Solver diagnostics.** The generator calls get_lb2 and labels a row feasible when the returned length satisfies both birth conditions.
+
+| Diagnostic | Definition |
+| --- | --- |
+| `solved_valid` | `success = true`, and $\lambda_b = l_b/f$ is consistent with (P6), or $\lambda_b \ge 1$ |
+| `solved_degenerate` | `success = true`, but $\lambda_b$ is at or below the lower edge of the (P6) bracket |
+| `nonconvergence` | `success = false` without a timeout (get_lb2 returned `info = 0`) |
+| `timeout` | `error_type = time_limit_reached` (the six-second budget) |
+
+The consistency check comes from (P6). Solving $\nu_b = \Phi(\lambda_b)$ for $\lambda_b \le 1$ requires
+
+- $\nu_b^{1/3} < \lambda_b < (k\nu_b)^{1/3}$ for $k > 1$;
+- $(k\nu_b)^{1/3} < \lambda_b < \nu_b^{1/3}$ for $k < 1$.
+
+## A third failure mode: degenerate roots
+
+Of the 134,062 rows where get_lb2 reported success:
+
+- **Inside the (P6) bracket:** 92,228 rows with $\lambda_b < 1$. Every one of them satisfies the bracket.
+- **Growth-limited:** 40,254 rows with $\lambda_b \ge 1$, all labelled infeasible.
+- **Degenerate:** 1,580 rows (412 with $k \le 1$, 1,168 with $k > 1$) with $l_b$ between $2.4\times10^{-16}$ and $6.9\times10^{-15}$. These are below the bracket by many orders of magnitude.
+
+Nothing lies between the bracket and the degenerate values.
+
+A degenerate length is not a solution of the birth equation. It fails the maturity condition trivially and so produces an infeasible label. These rows are `success = true` with `error_type = none`, so T02 counted them among the 49,518 "successful rows labeled infeasible".
+
+Under the practical policy, they are solver failures like nonconvergence, and their negative labels are kept. Analyses that need get_lb2 solutions should use `solved_valid`, not `success`.
+
+## get_lb2 recheck in MATLAB
+
+This section asks whether the failures below $k^{-3}$ are genuine infeasibility or failures of get_lb2's root search. It is a diagnostic only: no labels were changed.
+
+**Rows.** [select_get_lb2_recheck.py](../experiments/select_get_lb2_recheck.py) picks 22 rows ([rows](analytical_bounds_audit/get_lb2_recheck_rows.csv)):
+
+- 16 failures, all from region B in the corner $k > 7$, $\gamma < 0.1$: 8 degenerate roots and 8 nonconvergence rows;
+- 4 valid feasible controls from the same corner;
+- 2 valid feasible controls with $k < 6$.
+
+**Run.** [get_lb2_recheck.m](../experiments/get_lb2_recheck.m) solves each row four ways ([results](analytical_bounds_audit/get_lb2_recheck.csv)). The environment was MATLAB R2025a with the local DEBtool_M checkout `dab109ba` (2025-10-29); `get_lb2.m` there is unmodified. The versions used to generate the dataset are not recorded.
+
+| Method | What it does |
+| --- | --- |
+| `orig` | DEBtool `get_lb2([g k v_Hb], f)`, as the generator calls it |
+| `dflt` | a copy of the same algorithm that also reports fzero's exit flag and residual |
+| `tight` | the copy with `odeset('RelTol',1e-8,'AbsTol',1e-12)` |
+| `brkt` | the copy with default ODE options, with fzero bracketed by the (P6) interval $f\nu_b^{1/3} < l_b < f(k\nu_b)^{1/3}$ |
+
+### Findings
+
+1. **The generator accepts fzero's failure flags as success.** `get_lb2` returns fzero's exit flag as `info`. In every degenerate case the flag was −5, "may have converged to a singular point", with a residual of about $10^{37}$ to $10^{40}$.
+   - The generator's `if ~info` check treats −5 as success. `get_lb2` itself rejects only `lb < 0`, `lb > 1` and NaN.
+   - So a degenerate root is fzero stopping at the pole of the residual at $l_b = 0$. Because the residual contains the term $-x_b g v_H^b / l_b^3$, it changes sign across that pole.
+2. **Degenerate roots and nonconvergence are the same failure.** Whether the stopping point lands at $+10^{-16}$ (accepted, and labelled through the birth conditions) or $-10^{-16}$ (rejected as `info = 0`) is effectively a coin flip.
+   - 4 of the 16 failures switched category on rerun: two degenerate rows became nonconvergence, and two nonconvergence rows became degenerate.
+   - Two nonconvergence rows instead converged to a spurious negative root, $l_b \approx -0.003$, with exit flag 1.
+3. **ODE tolerance is not the cause.** Tighter tolerances fixed none of the 16 failures. They also broke 3 of the 4 corner controls, which landed on the pole.
+4. **A root exists inside the (P6) bracket for every failure.** With the bracketed search, all 16 rows converge with exit flag 1 and residuals of $10^{-13}$ or smaller. The root lies inside the (P6) bracket and satisfies both of the generator's birth conditions, so the label would be feasible. For all 6 controls, the bracketed search reproduces the original $l_b$ to about $10^{-10}$ relative.
+
+### What this shows
+
+- **The sampled failures are not infeasibility.** They are failures of get_lb2's unbracketed root search, which starts from $l_b = (v_H^b)^{1/3}$ and crosses the pole at $l_b = 0$.
+- **The conjecture.** Every one of the 16 sampled region B rows is feasible by a converged solution, which agrees with it. The remaining 327 failures in region B were not rechecked.
+- **Limitations.**
+  - This is numerical evidence for individual points, not a proof.
+  - The dataset was generated with unrecorded MATLAB and DEBtool versions, so exact reproduction cannot be checked.
+  - Why the failures switch on sharply at $k \approx 7$ is not explained. A plausible cause is where fzero's outward search from its starting point first finds a sign change, but this was not checked.
+- **Labels.** They remain unchanged under the practical policy. Relabelling or excluding these rows is a policy decision; it is not made here.
+
+## Regions and contradictions
+
+| Region | Rows | Feasible | Infeasible | Infeasible by diagnostic |
+| --- | ---: | ---: | ---: | --- |
+| A, proven feasible | 50,334 | 50,334 | 0 | — |
+| B, conjectured feasible ($k > 1$) | 7,805 | 7,462 | 343 | 175 nonconvergence, 168 degenerate, 0 valid, 0 timeout |
+| C, band | 83,823 | 26,748 | 57,075 | all diagnostics |
+| D, proven infeasible | 58,027 | 0 | 58,027 | all diagnostics |
+
+- **No feasible label in D.** There is no schema or label error against the necessary condition. T02 found the same.
+- **No infeasible label in A.** For all $k$, get_lb2 never failed below the proven lower bound in the sampled data. For $k \le 1$, though, the generator samples only one decade below $\nu_b = 1$.
+- **Model-free resolution.** The proven rules settle 54.2% of rows. Adding the conjectured rule would raise that to 58.1%.
+- **Timeouts.** All 606 occur at $k < 1$: 299 in the band and 307 in D. None is relevant to the conjecture.
+- **By split, region B infeasible rows** number 271 (train), 36 (validation) and 36 (test).
+
+## Test of the conjecture ($k > 1$, 39,999 rows)
+
+![Band position of k > 1 rows](analytical_bounds_audit/conjecture_margin.png)
+
+**No counterexample.** None of the 14,920 infeasible rows with a valid get_lb2 solution lies below $k^{-3}$. No feasible row lies above $1/k$, consistent with the proven upper bound. Each valid infeasible row gives an upper bound on $\Psi$, and each feasible row a lower bound. The table brackets $\Psi$ in each $(\gamma, k)$ cell between the highest feasible $t$ (left of the slash) and the lowest valid-infeasible $t$ (right):
+
+| $k$ \ $\log_{10}\gamma$ | (-3, -2] | (-2, -1] | (-1, 0] | (0, 1] | (1, 2] | (2, 3] |
+| --- | --- | --- | --- | --- | --- | --- |
+| (1, 1.5] | 0.97 / 1.00 | 0.98 / 0.92 | 0.79 / 0.40 | 0.20 / 0.11 | 0.067 / 0.040 | 0.015 / 0.046 |
+| (1.5, 2] | 0.98 / 1.00 | 0.97 / 0.94 | 0.84 / 0.47 | 0.21 / 0.14 | 0.066 / 0.029 | 0.005 / 0.032 |
+| (2, 3] | 1.00 / 1.00 | 0.98 / 0.92 | 0.88 / 0.38 | 0.27 / 0.078 | 0.055 / 0.025 | 0.012 / 0.031 |
+| (3, 5] | 1.00 / 0.99 | 0.98 / 0.93 | 0.88 / 0.38 | 0.23 / 0.073 | 0.047 / 0.030 | 0.008 / 0.010 |
+| (5, 7] | 0.99 / 0.99 | 0.98 / 0.96 | 0.88 / 0.28 | 0.22 / 0.057 | 0.035 / 0.024 | -0.010 / 0.018 |
+| (7, 10] | 0.19 / — | 0.98 / 0.99 | 0.87 / 0.31 | 0.18 / 0.067 | 0.039 / 0.020 | -0.009 / 0.034 |
+
+Within a cell, the feasible and infeasible ranges overlap because $\Psi$ varies across the cell's $\gamma$ and $k$.
+
+**The data follow the proven limits.** At small $\gamma$, the boundary sits near $t = 1$ ($\Psi \to 1/k$). As $\gamma$ grows, it falls steadily towards $t = 0$ ($\Psi \to k^{-3}$, Corollary 4).
+
+The decisive region is large $\gamma$. There the boundary is within a few hundredths of the band of $k^{-3}$:
+
+- In the $\log_{10}\gamma \in (2, 3]$ cells with $k > 5$, feasible rows reach $t \approx -0.01$, while valid infeasible rows start at $t = 0.018$ to $0.034$.
+- At this sampling density the labels therefore bracket $k^{-3}$ itself. They cannot tell whether $\Psi$ approaches its limit from above, which is the substance of the conjecture.
+- A test in this regime would need targeted sampling at large $\gamma$ near $t = 0$ (T11), or an analytical argument.
+
+**Uninformative corner.** All 343 infeasible labels in region B come from solver failures:
+
+- **Location:** $k > 5.4$ and $\gamma < 0.1$. All but one have $k > 7$.
+- **What the solver does there:** with $k > 7$, get_lb2 fails throughout the band, from $t \approx -0.57$ (the bottom of the sampled range) to above $t = 1$. In the $\gamma \in (10^{-2}, 10^{-1})$ cell, the failures are interleaved with feasible rows up to $t = 0.98$.
+- **Interpretation:** the failure pattern is not ordered by maturity, so it reflects get_lb2 instability rather than a critical surface. The neighbouring well-solved cells place $\Psi$ near $1/k$ there, far above $k^{-3}$.
+- **Consequence:** the labels in this corner give no evidence on the conjecture either way.
+
+![Region B outcomes over (gamma, k)](analytical_bounds_audit/region_B_gamma_k.png)
+
+**Evidence range.** These conclusions cover
+
+- $\gamma \in [10^{-3}, 10^{3}]$, $k \in (1, 10]$ and $f \in [0.1, 1]$;
+- excluding the corner $k > 5.4$, $\gamma < 0.1$;
+- with the large-$\gamma$ resolution limit above.
+
+## Consequences
+
+- **T15, lower bound for $k > 1$.**
+  - The proven $L = 3\log\lambda_{\mathrm{low}}$ conflicts with no label in the data, practical failures included.
+  - $L = -3\log k$ is consistent with every valid get_lb2 solution. It would, however, force feasible predictions on the 343 region B rows that the practical policy labels infeasible. That is 0.17% of all rows and 4.4% of region B, concentrated in the high-$k$, small-$\gamma$ corner.
+  - Recommendation: keep the proven bound as the default. Treat $-3\log k$ as an ablation, and report its effect on regional recall in that corner.
+- **Boundary formulations in the corner.** The practical labels at $k > 7$, $\gamma < 0.1$ are not monotone in $\nu_b$. Any boundary model, which is monotone in $\nu_b$ by construction, will misclassify part of this corner. The full-parameter and normalized formulations have no such constraint. Expect this to show up in the T08E regional recall diagnostics.
+- **Label policy.** No change. Degenerate roots join timeouts and nonconvergence as practical failures with negative labels. Use `solved_valid` rather than `success` when solver solutions matter. A degenerate root is not a valid solution, and labels from it say nothing about the mathematics.
+- **Generator (T11).** Future data should check fzero's exit flag (`info > 0`) and the (P6) bracket on $l_b$. A bracketed search would avoid the pole entirely. Any regeneration or retry must record the new solver policy, because it changes the practical target.
+- **Sampling (T11).** The generator's $k > 1$ lower edge $f^3/k^3$, widened by one decade, brackets the observed boundary in every cell. At large $\gamma$, where the boundary sits next to that edge, the extra decade supplies the feasible side. No change is needed for model training. Testing the conjecture directly would need dense sampling around $t = 0$ at large $\gamma$, and a solver that does not fail in the corner.
+
+## Remaining T14 work
+
+- Map the band width over $(\gamma, k)$.
+- For $k < 1$, check where practical failures in the band (nonconvergence and the 299 timeouts) concentrate relative to the observed boundary.
+- Check corner coverage against the sparse cells found in T02.

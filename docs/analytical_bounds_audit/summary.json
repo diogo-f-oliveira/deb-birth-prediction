@@ -1,0 +1,108 @@
+{
+  "task": "T14 (conjecture test and region classification)",
+  "rows": 199989,
+  "model_free_resolved_fraction": 0.5418348009140502,
+  "model_free_resolved_fraction_with_conjecture": 0.5808619474071074,
+  "region_counts": {
+    "C_band": 83823,
+    "D_infeasible": 58027,
+    "A_proven_feasible": 50334,
+    "B_conjectured": 7805
+  },
+  "contradictions": {
+    "feasible_in_D": 0,
+    "infeasible_in_A": 0,
+    "infeasible_in_B_by_diagnostic": {
+      "nonconvergence": 175,
+      "solved_degenerate": 168
+    }
+  },
+  "degenerate_rows_all_k": 1580,
+  "degenerate_max_lambda_b": 6.884609146464049e-15,
+  "conjecture": {
+    "k_gt_1_rows": 39999,
+    "valid_infeasible_below_k_minus_3": 0,
+    "min_conj_margin_valid_infeasible": 0.014833156700961359,
+    "min_conj_margin_valid_infeasible_by_growth_limited": {
+      "False": 0.014833156700961359,
+      "True": 0.06647005048815254
+    },
+    "closest_valid_infeasible_row": {
+      "g": 20.4972984609576,
+      "k": 1.02645380043315,
+      "v_Hb": 0.122700244835482,
+      "f": 0.507544232983177,
+      "lambda_b": 0.9797429208517344,
+      "conj_margin": 0.014833156700961359,
+      "log_gamma": 3.6984645083447307
+    },
+    "max_conj_margin_feasible": 4.231932527618458,
+    "feasible_rows_below_k_minus_3": 13689,
+    "degenerate_rows_k_gt_1": 1168,
+    "degenerate_region_counts": {
+      "D_infeasible": 554,
+      "C_band": 446,
+      "B_conjectured": 168
+    },
+    "degenerate_k_range": [
+      5.44192064057565,
+      9.99923984297629
+    ],
+    "degenerate_log10_gamma_range": [
+      -2.971000824386406,
+      1.093595051234911
+    ],
+    "region_B_nonconvergence_rows": 175,
+    "region_B_nonconvergence_k_range": [
+      6.9952225144042,
+      9.975732925208
+    ],
+    "region_B_nonconvergence_log10_gamma_range": [
+      -2.968003271509579,
+      -0.9951196317658799
+    ],
+    "evidence_range": {
+      "log10_gamma": [
+        -2.9946800053760496,
+        2.9446649893844645
+      ],
+      "k": [
+        1.00001578092876,
+        9.99959768511743
+      ],
+      "f": [
+        0.100014102658196,
+        0.999989670980452
+      ]
+    }
+  },
+  "figures": [
+    "conjecture_margin.png",
+    "region_B_gamma_k.png"
+  ],
+  "python": "3.14.7",
+  "versions": {
+    "numpy": "2.5.2",
+    "pandas": "3.0.5",
+    "matplotlib": "3.11.1"
+  },
+  "script_sha256": "d119f25acbc5e19be83b72d3274fac1498094ebbed71ba61d0a87b936b0c4bbf",
+  "git": {
+    "commit": "7ded0706d19f3a5b0e64ba34958a2e7a2ed57cd0",
+    "dirty": true
+  },
+  "source_files": {
+    "train": {
+      "path": "data\\processed\\train.csv",
+      "sha256": "da926b68c21ad0d18758409c2ed2fc9cd2f31e7063dd69861905c61628b3396f"
+    },
+    "val": {
+      "path": "data\\processed\\val.csv",
+      "sha256": "7619cb56c1ad8d8407c4ac5886c2f05949e5310eb34282e328a3539c4e75c3f2"
+    },
+    "test": {
+      "path": "data\\processed\\test.csv",
+      "sha256": "e25fdeea26e96d6ef2edbd2b349ca7b5078b77dcb85d701f056d110a370b10af"
+    }
+  }
+}

@@ -536,7 +536,7 @@ conda run -n debbirth python -m src.debbirth.train --model nn --formulation boun
 ### T14 - Audit labels and coverage against the analytical bounds
 
 - [ ] **IN PROGRESS** | Dependencies: T02 audit outputs, T07 bounds. Informs T15 and T08; does not require new simulations.
-- **Status (2026-11-28):** the region classification, contradiction counts and conjecture test are done. They are in `experiments/audit_analytical_bounds.py` and `docs/analytical_bounds_audit.md`. Remaining: the band-width map over `(gamma, k)`, where k < 1 failures concentrate, and corner coverage against T02.
+- **Status (2026-11-28):** the region classification, contradiction counts and conjecture test are done. They are in `experiments/audit_analytical_bounds.py` and `docs/analytical_bounds_audit.md`. A MATLAB recheck on 16 of the region B failures found that they are get_lb2 root-search failures; a bracketed search finds a converged feasible root for every one. Remaining: the band-width map over `(gamma, k)`, where k < 1 failures concentrate, and corner coverage against T02.
 - For every split row, classify the position relative to the proven band:
   - **certainly infeasible:** `k nu_b >= 1`;
   - **certainly feasible:** `nu_b` below the lower bound, i.e. `nu_b < 1` for `k <= 1`, or `nu_b < lambda_low^3` for `k > 1`;
@@ -589,14 +589,50 @@ conda run -n debbirth python -m src.debbirth.train --model nn --formulation boun
 - **2026-11-28:** Reorganized validation scripts at the user's request. The reusable smoke checks moved to `experiments/checks/` (`gp_training`, `nn_training`, `tuning_metrics`); all three pass there. `gp_training` gained the archived-GP inference check from `validate_t06a`. Removed the one-off `validate_t06a.py`, which depended on git-ignored run directories and no longer ran, and `validate_t06bc.py`. Earlier entries keep the old script names.
 - **2026-11-28:** Discussed T08C with the user and recorded the findings in the task; no decision or code yet. Added T08F (GP population diversity measure) at the user's request. The user wants no ephemeral constants in GP; the shipped configs already use `const_range=None` with fixed named constants. GP algorithmic improvements, including a possible move to DEAP, are tracked as a Notion task.
 - **2026-11-28:** Completed T08E: high-recall D/E metrics, frozen order-statistic thresholds and regional recall in `evaluate/operating_point.py`. Every run saves `metrics/operating_point.json`, and the tuner defaults to `pauc_recall`. Tiny GP/NN searches and direct definition checks passed. A tiny GP already showed a worst cell recall of 0.953 against a global 0.990.
+### T16 - Robust birth solver and feasibility check for DEBtool (upstream PR)
+
+- [ ] **TODO** | Dependencies: T07 (proofs), T14 findings. Independent of model training; it does not block T08/T09.
+- **Goal:** write a length-at-birth solver and a birth-feasibility check that use the analytical results and do not break down where get_lb and get_lb2 do. Contribute them to DEBtool (`add-my-pet/DEBtool_M`) through an issue and a pull request.
+- **Evidence so far:**
+  - **f dependence (proven, `docs/birth_equations.md`, elimination of the maternal food level).** Feasibility depends on f only through the normalized `gamma = g/f` and `nu_b = v_Hb/f^3`. The birth problem therefore has two parameters `(gamma, k)` plus `nu_b`, and the ODEs simplify accordingly. Birth is not independent of f in the original variables.
+  - **get_lb instability (user observation).** get_lb (Newton-Raphson) breaks down in a band of points. The `*_get_lb*.csv` grid files in `data/raw/` (including a `tol1em10` variant) are the evidence; it is not yet documented in the repository. Document it here.
+  - **get_lb2 failures (T14).** get_lb2 (shooting plus unbracketed fzero) breaks down in a corner, `k > 7` and `gamma < 0.1` in the LHS data.
+    - Its residual has a pole at `lb = 0`, and fzero can stop there with exit flag -5.
+    - get_lb2 returns fzero's exit flag as `info`; our generator treats any nonzero value as success.
+    - Degenerate roots and nonconvergence are the same failure.
+    - Tighter ODE tolerances do not help.
+    - Bracketing fzero with the (P6) interval `f nu_b^(1/3) < lb < f (k nu_b)^(1/3)` (for k > 1) recovered a converged feasible root for all 16 sampled failures and reproduced the 6 controls. That is a small sample, not a validation.
+  - **Analytical bounds.** The proven rules decide 54% of the LHS rows without any ODE solve: infeasible if `k v_Hb >= f^3`; feasible below the lower bound. The conjectured `Psi > k^-3` would add about 4%, but it cannot be used as a rule until it is proven (T07 / T14).
+- **Scope:**
+  - **Feasibility check.** Apply the proven rules first, then solve only inside the band. Return an explicit status (feasible / infeasible / solver failure) rather than overloading a numerical flag.
+  - **Length at birth.** Work in normalized variables. Bracket the root using (P6) for every k: `(k nu_b)^(1/3) < lambda_b < nu_b^(1/3)` for k < 1, the exact `lambda_b = nu_b^(1/3)` for k = 1, and the k > 1 interval above. Check fzero's exit flag and the bracket on the result.
+  - **Optional: the critical maturity directly.** Compute `Psi(gamma, k)`: `Phi(1)` for k <= 1, and `Phi(lambda_R)` with `lambda_R` the unique root of D in `(lambda_low, 1)` for k > 1. Feasibility is then `nu_b < Psi` without solving for `lb` per egg. This needs care with quadrature accuracy; an earlier scratch estimate was wrong for that reason.
+  - **Validation.**
+    - Compare against get_lb and get_lb2 where they converge, on the LHS data and the grid files.
+    - Report the get_lb2 corner, the get_lb band, runtime, and agreement with the proven bounds and with (P6).
+    - Use the existing labels only as a comparison; this task does not relabel the training data.
+  - **Upstream.** Read DEBtool's contribution conventions. Open an issue describing the get_lb2 exit-flag passthrough and the pole at `lb = 0`, with a minimal example, then a PR with the new functions and documentation. Opening the issue or PR is an outward action and needs the user's explicit go-ahead.
+  - **Our generator.** `parallel_gen_birth_pred_lhs_bound_v_Hb.m` should check `info > 0` and the (P6) bracket, or call the new solver. Any regenerated data changes the practical target and needs a recorded solver policy (T11).
+- **Done when:**
+  - The new functions exist on a DEBtool branch, with help text in DEBtool style.
+  - A validation report in `docs/` covers the get_lb band, the get_lb2 corner, agreement where the old solvers converge, and runtime.
+  - The issue and PR are opened with the user's approval, and their links are recorded here.
+
 - **2026-11-28:** Decided the tuning objective with the user. The models will be deployed in calibration and as an NN feasibility loss, so the objective must make false rejections rare, be reliable across the LHS domain, and not depend on prevalence; paper comparability is irrelevant. Recorded specificity at fixed recall (D), high-recall partial AUROC (E), an order-statistic rule for the frozen threshold, and regional diagnostics in `docs/tuning_metrics.md`. Added T08E to implement them. Planning and documentation only.
 - **2026-10-04:** Completed T08B: `src/debbirth/tuning.py` with example scripts `experiments/tune_{gp,nn}.py` (Ray Tune 2.58 + HyperOpt 0.3, now in `requirements.txt`). Per the user: every trial is a saved run, the selected trial is the artifact (no retraining), and `calibrate.py` is removed. Tiny GP/NN searches completed; their selected trials reloaded and reproduced exactly through the CLI.
 - **2026-10-03:** Added `--no-save` to the T08A CLI at the user's request: in-memory training and validation with printed progress and no directory or files. CLI and docs only; trainers unchanged.
+- **2026-11-28:** Added T16 at the user's request: a robust birth solver and feasibility check for DEBtool, using the analytical bounds and a bracketed root search, to be proposed upstream as an issue and PR. Planning only; no code yet.
 - **2026-10-03:** Completed T08D: GP and NN trainers print and stream per-step validation (shared `val_bce` plus `BinaryMetrics`) to `progress.csv` during training. A gplearn generation hook leaves evolution unchanged (identical programs with logging on and off). T08D.1 (plot) remains TODO. Follow-up: shared `train_loss` column and an aligned table printout (banner, best markers, ETA, summary).
 - **2026-10-03:** Added T08D at the user's request: print and save validation loss and metrics at every GP generation and NN epoch while runs train, using a shared format. A validation-curve plot is lower-priority subtask T08D.1. Clarified that gplearn reports raw (unpenalized) training loss and that parsimony acts only in tournaments. Planning only.
 
 - **2026-10-03:** Expanded the derivation of the k > 1 lower bound (Lemma 6) and stated the bounds on F for all k as (P15) in `docs/birth_equations.md`. Added T15, the bounded boundary formulation `F = L + (U - L) sigmoid(G)` (user-approved idea), and T14, an audit of labels and sampling coverage against the analytical bounds.
 
+  - **MATLAB recheck** (`experiments/get_lb2_recheck.m`; R2025a, DEBtool_M `dab109ba`). Run on 16 sampled corner failures from region B and 6 valid controls.
+    - get_lb2 returns fzero's exit flag as `info`, and the generator treats any nonzero value as success. Degenerate roots are exit flag -5, fzero stopping at the residual's pole at `lb = 0`.
+    - Degenerate roots and nonconvergence are the same failure; 4 of the 16 switched category on rerun.
+    - Tighter ODE tolerances do not help.
+    - fzero bracketed by the (P6) interval finds a converged feasible root for all 16 failures and reproduces all 6 controls.
+    - Labels are unchanged. Whether to relabel or exclude these rows is for the user to decide. Future generation (T11) should check the exit flag and the (P6) bracket, or bracket the search.
   Proved Corollary 4: as `g/f -> inf`, `Psi -> min(1, k^-3)` and `lambda_R -> 1/k`, the asymptote seen in the paper's plots, and the lower bound `lambda_low^3` is asymptotically exact. Whether `Psi > k^-3` for every gamma remains a conjecture.
 
   The paper's Section II "sufficient but not necessary" wording is a typo for "necessary but not sufficient", per the user. The note about it was removed from the docs, and AGENTS.md now says not to flag it. Planning and documentation only.

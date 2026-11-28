@@ -1,0 +1,13 @@
+split,region,rows,feasible,infeasible
+test,A_proven_feasible,5053,5053,0
+test,B_conjectured,818,782,36
+test,C_band,8350,2619,5731
+test,D_infeasible,5778,0,5778
+train,A_proven_feasible,40244,40244,0
+train,B_conjectured,6237,5966,271
+train,C_band,67119,21425,45694
+train,D_infeasible,46391,0,46391
+val,A_proven_feasible,5037,5037,0
+val,B_conjectured,750,714,36
+val,C_band,8354,2704,5650
+val,D_infeasible,5858,0,5858
