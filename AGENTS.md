@@ -11,8 +11,11 @@ Read these sources before making scientific or architectural changes:
 - `docs/birth_equations.md`: derivation and notation for the new representations.
 - `docs/next_steps.md`: the research direction and proposed experiments.
 - `TASKS.md`: the actionable backlog, dependencies, completion criteria, and current progress. Read it at the start of development work and update the relevant task and progress log before ending a work session. Follow the active user request rather than automatically executing the entire backlog.
+- Notion project page "Develop improvements to DEBirth models": https://app.notion.com/p/Develop-improvements-to-DEBirth-models-3f10a7a1350a8011b5bad96c27bb1562. Its tasks are pages in the user's Task List database linked to the project through the `Projects` relation, each with a `To Do` checklist. They summarize `TASKS.md` at a coarser level; `TASKS.md` remains the detailed backlog.
 
 The paper describes the published baseline; the two Markdown research notes describe subsequent work, not functionality already implemented. Check the source code and saved configurations for actual behavior. If a derivation, implementation, or document disagrees, explain the discrepancy rather than silently treating them as equivalent. Keep this guide current when interfaces or experimental conventions change.
+
+Write math in Markdown files with `$...$` for inline math and `$$...$$` for display math, with each display delimiter on its own line. GitHub and VS Code's built-in preview render these delimiters; `\(...\)` and `\[...\]` do not render there.
 
 ## Scientific contract
 

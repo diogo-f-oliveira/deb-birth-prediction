@@ -24,19 +24,19 @@ The stock classifier normally transforms the tree output to a sigmoid before cal
 
 For observation i, the dataset supplies positive original parameters `(g_i, k_i, v_Hb_i, f_i)` and the binary label `y_i = reached_birth_i`. Shared preparation computes
 
-\[
+$$
 \gamma_i=\frac{g_i}{f_i},\qquad
 \nu_{b,i}=\frac{v_{Hb,i}}{f_i^3},\qquad
 o_i=\log\nu_{b,i}=\log v_{Hb,i}-3\log f_i.
-\]
+$$
 
 Here `o_i` is a **known offset for observation i**. It is computed from the inputs, not fitted. The log-domain expression avoids forming `f_i^3` or exponentiating maturity during boundary training. All logarithms are natural.
 
 The critical-boundary representation in `birth_equations.md` motivates the strict feasibility rule
 
-\[
+$$
 \nu_b<\Psi(\gamma,k).
-\]
+$$
 
 We use this as the model structure; T07 still owns the remaining analytical justification of the complete critical-surface characterization. The recorded solver labels, including timeout/nonconvergence negatives, remain the actual training target and need not match a mathematically exact critical surface.
 
@@ -46,44 +46,44 @@ The quantity to learn is the **threshold** as a function of gamma and k. We do n
 
 Let theta denote a candidate GP tree, including its constants, and define its real-valued output by
 
-\[
+$$
 F_\theta(\gamma,k)\in\mathbb R,\qquad
 \widehat\Psi_\theta(\gamma,k)=\exp(F_\theta(\gamma,k))>0.
-\]
+$$
 
 Thus F is an estimate of `log(Psi)`. F itself can be negative: for example, `F = log(0.5)` describes a positive critical maturity of 0.5. We impose positivity on the threshold through this representation, without constraining the tree output to be positive. The exponential is needed only when explicitly reporting the threshold; training and classification can stay in log space.
 
 Because logarithm is strictly increasing, the model's feasibility rule has equivalent forms:
 
-\[
+$$
 \begin{aligned}
 \nu_{b,i}<\widehat\Psi_\theta(\gamma_i,k_i)
 &\iff \log\nu_{b,i}<F_\theta(\gamma_i,k_i)\\
 &\iff m_i:=F_\theta(\gamma_i,k_i)-o_i>0.
 \end{aligned}
-\]
+$$
 
 The **margin** therefore measures a log ratio:
 
-\[
+$$
 m_i=\log\frac{\widehat\Psi_\theta(\gamma_i,k_i)}{\nu_{b,i}}.
-\]
+$$
 
 A positive margin means the observed maturity lies below the predicted threshold; a negative margin means it lies above it. Equality is classified infeasible, with no tolerance. In original variables, the same decision is
 
-\[
+$$
 \boxed{v_{Hb,i}<f_i^3\exp\!\left[F_\theta(g_i/f_i,k_i)\right].}
-\]
+$$
 
 ### 3. Turn the margin into a probability
 
 The hard decision `m_i > 0` does not distinguish a slightly wrong candidate from a confidently wrong one. To obtain a graded training loss, choose a positive temperature T and set
 
-\[
+$$
 z_i=\frac{m_i}{T}
 =\frac{F_\theta(\gamma_i,k_i)-o_i}{T},\qquad
 p_i=\sigma(z_i)=\frac{1}{1+\exp(-z_i)}.
-\]
+$$
 
 These are three different quantities: **F is the log threshold, m is the margin, and z is the classification logit**. The sigmoid is a modeling choice for fitting the binary outcomes; it is not derived from the DEB dynamics. Probability calibration is a subsequent validation question, particularly with class weighting.
 
@@ -105,27 +105,27 @@ The tree returns the **same F for all three rows**. Their different maturities p
 
 A candidate tree assigns probability p_i to the observed outcome `y_i=1` and probability `1-p_i` to `y_i=0`. Its Bernoulli probability for the recorded outcome is
 
-\[
+$$
 P_\theta(y_i\mid\gamma_i,k_i,o_i)
 =p_i^{y_i}(1-p_i)^{1-y_i}.
-\]
+$$
 
 Taking the negative logarithm gives binary cross-entropy:
 
-\[
+$$
 \ell_i=-y_i\log p_i-(1-y_i)\log(1-p_i).
-\]
+$$
 
 Write `softplus(a)=log(1+exp(a))`. Substituting the sigmoid identities
 
-\[
+$$
 \log\sigma(z)=z-\operatorname{softplus}(z),\qquad
 \log(1-\sigma(z))=-\operatorname{softplus}(z)
-\]
+$$
 
 gives
 
-\[
+$$
 \begin{aligned}
 \ell_i
 &=-y_i[z_i-\operatorname{softplus}(z_i)]
@@ -138,15 +138,15 @@ gives
 &=\boxed{\operatorname{softplus}\!\left[(1-2y_i)
 \frac{F_\theta(\gamma_i,k_i)-o_i}{T}\right].}
 \end{aligned}
-\]
+$$
 
 The last equality uses the fact that y_i is binary. It explains both the `1 - 2*y` factor and the sign in the implementation. The code evaluates this as `np.logaddexp(0.0, (1.0 - 2.0*y) * z)`, which avoids explicitly forming potentially overflowing exponentials or taking logarithms of rounded probabilities. It also avoids subtracting two large, almost equal numbers in `softplus(z) - y*z`.
 
 For `y_i=1`, loss decreases when F increases relative to that observation's maturity: the proposed threshold moves above a recorded feasible point. For `y_i=0`, loss decreases when F decreases: the threshold moves below a recorded infeasible point. More formally,
 
-\[
+$$
 \frac{\partial\ell_i}{\partial F_i}=\frac{p_i-y_i}{T}.
-\]
+$$
 
 This derivative explains the loss's direction; gplearn does not use gradient descent here. It evaluates candidate trees, compares their losses and evolves them through selection, crossover and mutation. The binary labels constrain which side of the threshold each observation should occupy. They do not supply an exact numerical target for F, and finite or conflicting observations can require a compromise.
 
@@ -154,23 +154,23 @@ This derivative explains the loss's direction; gplearn does not use gradient des
 
 For the selected training subset of N rows, with N_0 negative and N_1 positive labels, the prototype computes balanced weights
 
-\[
+$$
 a_i=\frac{N}{2N_{y_i}}.
-\]
+$$
 
 Both classes must be present. Each class then contributes total weight N/2 before subsampling. Let s_i be 1 when a row participates in a particular program's fitness calculation and 0 otherwise. The weights passed by gplearn are `w_i=s_i*a_i`. For an active subset with positive total weight,
 
-\[
+$$
 \boxed{L(\theta)=\frac{\sum_i w_i\ell_i}{\sum_i w_i}.}
-\]
+$$
 
 Class weights are computed once from the selected training subset. They are not fitted on validation data or recomputed separately for each program's mask. The weighted-mean denominator follows the existing gplearn implementation. Equation (50) in `birth_equations.md` instead writes division by N: these coincide on the full subset with balanced weights, whose sum is N, but need not coincide after masking or with arbitrary weights. T08 must keep the loss normalization and relative parsimony strength explicit across comparisons.
 
 The scalar fitness used to select parents is
 
-\[
+$$
 J(\theta)=L(\theta)+c\,|\mathcal T_\theta|,\qquad c\geq0,
-\]
+$$
 
 where `|T_theta|` counts nodes in the evolved tree for F. The fixed normalization, maturity subtraction and sigmoid are outside that tree and are not counted by this parsimony term. The custom metric returns L only; gplearn adds the tree penalty itself. Adding it inside the metric as well would count it twice. As detailed below, the stock final-program selection uses raw L rather than J.
 
