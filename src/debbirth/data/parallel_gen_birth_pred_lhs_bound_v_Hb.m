@@ -2,6 +2,19 @@
 % - Grids for g, k, f
 % - For each (g,k,f) we sample v_Hb log-uniformly within a regime-aware bracket
 % - Runs simulations in parallel via parfeval
+%
+% Solver acceptance (T17, 2026-11-28). get_lb2 returns fzero's exit flag as
+% its `info` output (0 only when lb is outside [0, 1] or NaN). Earlier runs,
+% including the supplied LHS dataset, accepted any nonzero value, so failed
+% fzero runs (flags -3..-6, e.g. -5 at the pole lb = 0) counted as solved.
+% Now a length at birth is accepted only if the exit flag is positive and,
+% when lb < f, lb lies inside the (P6) bracket of docs/birth_equations.md
+% (with relative tolerance p6RelTol). Rejected solves are labelled
+% infeasible, as before, but recorded with success = false and an explicit
+% error_type ("lb_solver_failure" or "lb_outside_p6_bracket"). The exit flag
+% and the bracket check are stored in their own columns. Data generated with
+% this version is not directly comparable with the supplied dataset; record
+% the version used.
 
 %% Clear workspace
 clear all
@@ -62,6 +75,7 @@ columnNames = {
      parameterCols{:}, ...   % parameters
     'lb', 'tb', 'lb<f', 'k*vHb<c', 'reached_birth', ...        % outputs
     'success', 'execution_time', 'error_type', 'error_message', ... % logs
+    'lb_exitflag', 'lb_in_p6_bracket', ...                      % solver diagnostics
     };
 numCols = length(columnNames);
 
@@ -69,6 +83,7 @@ varTypes = {
     'double', 'double', 'double', 'double', ...
     'double', 'double', 'logical', 'logical', 'logical', ...
     'logical', 'double', 'string', 'string', ...
+    'double', 'logical', ...
     };
 
 predictionsTable = table( ...
@@ -179,11 +194,14 @@ while i <= numPoints || ~isempty(inProgressFutures)
                 predictionsTable{futInfo.i, 'lb<f'} = outputs.lb_f;
                 predictionsTable{futInfo.i, 'k*vHb<c'} = outputs.k_vHb_c;
                 predictionsTable{futInfo.i, 'reached_birth'} = outputs.reached_birth;
+                predictionsTable{futInfo.i, 'lb_exitflag'} = outputs.lb_exitflag;
+                predictionsTable{futInfo.i, 'lb_in_p6_bracket'} = outputs.lb_in_p6_bracket;
 
                 % Logs
                 predictionsTable{futInfo.i, 'execution_time'} = executionTime;
                 predictionsTable{futInfo.i, 'success'} = success;
-                predictionsTable{futInfo.i, 'error_type'} = "none";
+                predictionsTable{futInfo.i, 'error_type'} = outputs.error_type;
+                predictionsTable{futInfo.i, 'error_message'} = outputs.error_message;
 
             catch ME
                 if isempty(futInfo.future.Error)
@@ -198,6 +216,7 @@ while i <= numPoints || ~isempty(inProgressFutures)
                 end
 
                 predictionsTable{futInfo.i, 'execution_time'} = executionTime;
+                predictionsTable{futInfo.i, {'lb', 'tb', 'lb_exitflag'}} = [NaN, NaN, NaN];
                 predictionsTable{futInfo.i, 'success'} = false;
                 predictionsTable{futInfo.i, 'error_type'} = "execution_error";
                 predictionsTable{futInfo.i, 'error_message'} = string(error_message);
@@ -217,6 +236,8 @@ while i <= numPoints || ~isempty(inProgressFutures)
                 end
 
                 predictionsTable{futInfo.i, 'execution_time'} = maxTime;
+                % Table defaults are 0; mark unsolved outputs explicitly (T02 found lb = 0 here)
+                predictionsTable{futInfo.i, {'lb', 'tb', 'lb_exitflag'}} = [NaN, NaN, NaN];
                 predictionsTable{futInfo.i, 'success'} = false;
                 predictionsTable{futInfo.i, 'error_type'} = "time_limit_reached";
                 predictionsTable{futInfo.i, 'error_message'} = "Maximum execution time exceeded";
@@ -300,17 +321,44 @@ outputs = struct( ...
     'tb', NaN, ...
     'lb_f', false, ...
     'k_vHb_c', false, ...
-    'reached_birth', false ...
+    'reached_birth', false, ...
+    'lb_exitflag', NaN, ...
+    'lb_in_p6_bracket', false, ...
+    'error_type', "none", ...
+    'error_message', "" ...
     );
 success = false;
 
 % Get compound parameters for computing length at birth
 pars_lb = [g, k, v_Hb];
 
-% Compute length at birth
+% Compute length at birth. get_lb2's `info` is fzero's exit flag (1 =
+% converged), or 0 when get_lb2 rejects lb; only positive values are accepted.
 [lb, info] = get_lb2(pars_lb, f);
-if ~info; return; end
+outputs.lb_exitflag = info;
 outputs.lb = lb;
+if ~(info > 0)
+    outputs.error_type = "lb_solver_failure";
+    outputs.error_message = sprintf('get_lb2 info (fzero exit flag) = %d', info);
+    return;
+end
+
+% (P6) bracket on lambda_b = lb/f for lambda_b < 1, solving nu_b = Phi(lambda_b):
+%   k > 1: nu_b^(1/3) < lambda_b < (k nu_b)^(1/3);  k < 1: reversed; k = 1: equal.
+p6RelTol = 1e-2;  % allows for get_lb2's ODE tolerance; failures are orders of magnitude off
+lam = lb / f;
+nu = v_Hb / f^3;
+if lam < 1
+    edges = sort([nu^(1/3), (k * nu)^(1/3)]);
+    outputs.lb_in_p6_bracket = lam > edges(1) * (1 - p6RelTol) && lam < edges(2) * (1 + p6RelTol);
+    if ~outputs.lb_in_p6_bracket
+        outputs.error_type = "lb_outside_p6_bracket";
+        outputs.error_message = sprintf('lambda_b = %.6g outside [%.6g, %.6g]', lam, edges(1), edges(2));
+        return;
+    end
+else
+    outputs.lb_in_p6_bracket = true;  % P6 is stated for lambda_b <= 1; growth-limited, infeasible below
+end
 outputs.lb_f = lb < f;
 outputs.k_vHb_c = k * v_Hb < f/ (g + f) * lb^2 * (g + lb);
 outputs.reached_birth = outputs.lb_f & outputs.k_vHb_c;

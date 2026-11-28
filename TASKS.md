@@ -19,7 +19,7 @@ Develop normalized and critical-boundary birth-feasibility models for both GP an
 
 **Current task:** None. T01-T07, T06A, T06B, T06C, T08A, T08B, T08D, T08E, T08G and T08H are complete (T08D.1 plot pending, lower priority).
 
-**Next action:** T06D before relying on simplified GP exports; T14 audit and T15 bounded boundary variant before finalizing T08; T08 before T09. Follow the active user request. JSON-based tuning (T08B) is available; T08 fixes the final search spaces and budgets.
+**Next action:** T06D before relying on simplified GP exports; T14 audit and T15 bounded boundary variant before finalizing T08; T17 (exit-flag check of feasible labels) and T08 before T09. Follow the active user request. JSON-based tuning (T08B) is available; T08 fixes the final search spaces and budgets.
 
 ## Model comparison
 
@@ -575,20 +575,6 @@ conda run -n debbirth python -m src.debbirth.train --model nn --formulation boun
 - **Optional:** for `k > 1`, an alternative parametrization learns the critical birth length `lambda_R in (lambda_low, 1)` and sets `Psi = lambda_R^2 (x_b + lambda_R (1 - x_b)) / k`. Consider it only if the bounded F variant motivates it.
 - **Done when:** NN and GP bounded variants train, save, reload and predict through the existing workflows. A small run confirms the bounds hold on extreme inputs, `F(gamma, 1) = 0`, decisions are strict and probability decreases with maturity. The variant is included in the T08 protocol as an explicit comparison or ablation.
 
-## Progress and decisions
-
-- **2026-11-28:** Completed T08G: per-batch cosine/constant learning-rate schedule with warmup, floor and gradient clipping; defaults reproduce earlier training exactly. In a matched 60-epoch comparison cosine at 3e-3 was best for both formulations; normalized is still undertrained at 60 epochs. The epoch budget stays a T08 protocol decision rather than a search dimension.
-- **2026-11-28:** Started T14 with the conjecture test (`experiments/audit_analytical_bounds.py`, `docs/analytical_bounds_audit.md`).
-  - **Contradictions:** no feasible label above `1/k`; no infeasible label below the proven lower bound.
-  - **Conjecture:** none of the 14,920 valid get_lb2 infeasible solutions with k > 1 lies below `k^-3`. All 343 infeasible labels in the conjectured band are solver failures: 175 nonconvergence and 168 degenerate roots. They sit at k > 5.4 and gamma < 0.1, where failures are interleaved with feasible rows across the whole band. At large gamma, the labels bracket `k^-3` without resolving the sign of `Psi - k^-3`. The conjecture is not contradicted and stays unproven.
-  - **Degenerate roots:** a new failure mode. 1,580 rows with `success=true` but `lb ~ 1e-15`, detected with the (P6) length bracket. Their negative labels are kept under the practical policy.
-  - **T15:** keep the proven L as the default; `-3 log k` as an ablation.
-- **2026-11-28:** Completed T08H: configurable NN activation with unchanged default training. In a 30-epoch matched comparison ReLU beat SiLU for both formulations, but all runs were still improving at the last epoch, so T08G should come before drawing a conclusion. Both stay in the search.
-- **2026-11-28:** Discussed NN architecture improvements with the user. Added T08G (NN learning-rate schedule and epoch budget) and T08H (configurable activation, SiLU as a tuning choice against ReLU). Training temperature stays fixed per run and is searched, not learned. Ensembles are not being explored for now. Changed the example search spaces: NN dropout is now `choice([0, 0.05, 0.1, 0.2])` so no dropout is reachable, capacity extends to 4 layers and width 256, and boundary searches in both families add `boundary_temperature ~ loguniform(0.1, 2.0)`. A direct check confirmed the spaces pass the tuner's key checks and resolve to valid configs; no search was run.
-
-- **2026-11-28:** Reorganized validation scripts at the user's request. The reusable smoke checks moved to `experiments/checks/` (`gp_training`, `nn_training`, `tuning_metrics`); all three pass there. `gp_training` gained the archived-GP inference check from `validate_t06a`. Removed the one-off `validate_t06a.py`, which depended on git-ignored run directories and no longer ran, and `validate_t06bc.py`. Earlier entries keep the old script names.
-- **2026-11-28:** Discussed T08C with the user and recorded the findings in the task; no decision or code yet. Added T08F (GP population diversity measure) at the user's request. The user wants no ephemeral constants in GP; the shipped configs already use `const_range=None` with fixed named constants. GP algorithmic improvements, including a possible move to DEAP, are tracked as a Notion task.
-- **2026-11-28:** Completed T08E: high-recall D/E metrics, frozen order-statistic thresholds and regional recall in `evaluate/operating_point.py`. Every run saves `metrics/operating_point.json`, and the tuner defaults to `pauc_recall`. Tiny GP/NN searches and direct definition checks passed. A tiny GP already showed a worst cell recall of 0.953 against a global 0.990.
 ### T16 - Robust birth solver and feasibility check for DEBtool (upstream PR)
 
 - [ ] **TODO** | Dependencies: T07 (proofs), T14 findings. Independent of model training; it does not block T08/T09.
@@ -618,21 +604,60 @@ conda run -n debbirth python -m src.debbirth.train --model nn --formulation boun
   - A validation report in `docs/` covers the get_lb band, the get_lb2 corner, agreement where the old solvers converge, and runtime.
   - The issue and PR are opened with the user's approval, and their links are recorded here.
 
-- **2026-11-28:** Decided the tuning objective with the user. The models will be deployed in calibration and as an NN feasibility loss, so the objective must make false rejections rare, be reliable across the LHS domain, and not depend on prevalence; paper comparability is irrelevant. Recorded specificity at fixed recall (D), high-recall partial AUROC (E), an order-statistic rule for the frozen threshold, and regional diagnostics in `docs/tuning_metrics.md`. Added T08E to implement them. Planning and documentation only.
-- **2026-10-04:** Completed T08B: `src/debbirth/tuning.py` with example scripts `experiments/tune_{gp,nn}.py` (Ray Tune 2.58 + HyperOpt 0.3, now in `requirements.txt`). Per the user: every trial is a saved run, the selected trial is the artifact (no retraining), and `calibrate.py` is removed. Tiny GP/NN searches completed; their selected trials reloaded and reproduced exactly through the CLI.
-- **2026-10-03:** Added `--no-save` to the T08A CLI at the user's request: in-memory training and validation with printed progress and no directory or files. CLI and docs only; trainers unchanged.
+### T17 - Check get_lb2 exit flags on feasible labels and fix the generator
+
+- [ ] **IN PROGRESS (priority: before T09)** | Dependencies: T14 MATLAB recheck. Small; independent of T16.
+- **Status (2026-11-28):**
+  - **Generator fixed.** It accepts `lb` only if `info > 0` and, for `lb < f`, `lb` lies inside the (P6) bracket (relative tolerance 1e-2). Failures are recorded as `lb_solver_failure` or `lb_outside_p6_bracket`, with new `lb_exitflag` and `lb_in_p6_bracket` columns. Timeouts and execution errors now store NaN instead of 0.
+  - **Check script ready.** `experiments/check_feasible_exitflags.m` is resumable, runs per-row timeouts on a parallel pool, and calls the shared `experiments/get_lb2_diag.m`. The user runs it; results go to `results/runs/t17_feasible_exitflags/exitflags.csv`. A 60-row smoke run reproduced the stored `lb` to about 1e-12 with exit flag 1.
+  - **Remaining:** analyse the full run with the user and decide the policy.
+- **Problem.** `get_lb2` returns fzero's exit flag as `info`, and `parallel_gen_birth_pred_lhs_bound_v_Hb.m` treats any nonzero `info` as success (`if ~info`). fzero flags -3 to -6 mean it stopped without a confirmed root.
+  - Failures that end in an infeasible label (degenerate roots at `lb ~ 0`) are harmless under the practical policy.
+  - A non-root stopping point inside `(0, 1)` that satisfies both birth conditions would give a **false feasible label**. The (P6) bracket cannot detect this: every feasible label already lies inside it, and the bracket is necessary but not sufficient.
+- **Check.**
+  - Rerun DEBtool `get_lb2` with exit-flag reporting (the `dflt` variant of `experiments/get_lb2_recheck.m`) on all 84,544 feasible-labelled rows. Use a parallel pool; at about 0.1 s per row this is roughly an hour.
+  - Record the exit flag, residual and `lb` per row, and whether the rerun reproduces the stored `lb`.
+  - Report feasible labels with exit flag <= 0, by region and `(gamma, k)`.
+  - Do not change labels in this task. If any are found, decide the policy with the user (for example, relabel as solver failures, which are infeasible under the practical policy) and record it.
+- **Generator fix.**
+  - Require `info > 0`, store the fzero exit flag in its own column, and check the (P6) bracket on `lb`. Record failures with an explicit error type instead of `none`.
+  - Keep the solver call itself unchanged, so the practical target stays the same apart from the bug fix. Replacing the solver is T16.
+- **Reproducibility.** The dataset's MATLAB and DEBtool versions were not recorded. Record the versions used for the rerun, and report how often it reproduces the stored `lb` and labels.
+- **Done when:** a short addition to `docs/analytical_bounds_audit.md` reports the exit-flag counts for feasible labels, together with any policy decision. The generator records exit flags and rejects non-positive ones.
+
+## Progress and decisions
+
+- **2026-11-28:** Completed T08G: per-batch cosine/constant learning-rate schedule with warmup, floor and gradient clipping; defaults reproduce earlier training exactly. In a matched 60-epoch comparison cosine at 3e-3 was best for both formulations; normalized is still undertrained at 60 epochs. The epoch budget stays a T08 protocol decision rather than a search dimension.
+- **2026-11-28:** Started T17.
+  - **Generator.** `parallel_gen_birth_pred_lhs_bound_v_Hb.m` now accepts a length at birth only with a positive fzero exit flag and inside the (P6) bracket. It records the exit flag and bracket check in their own columns, and explicit failure types, and stores NaN instead of 0 for unsolved timeouts. A direct test on a degenerate root, a nonconvergence row, valid feasible rows, a growth-limited row and `k = 1` gave the expected outcomes. The generator itself has not been rerun, and the supplied data are unchanged.
+  - **Check script.** `experiments/check_feasible_exitflags.m` reruns get_lb2 on the 84,544 feasible labels; a smoke test passed. The user will run the full check.
+- **2026-11-28:** Added T17 at the user's request, as a priority before T09. It checks get_lb2 exit flags on all feasible labels for possible false positives, and fixes the generator's `if ~info` acceptance of failed fzero runs.
 - **2026-11-28:** Added T16 at the user's request: a robust birth solver and feasibility check for DEBtool, using the analytical bounds and a bracketed root search, to be proposed upstream as an issue and PR. Planning only; no code yet.
-- **2026-10-03:** Completed T08D: GP and NN trainers print and stream per-step validation (shared `val_bce` plus `BinaryMetrics`) to `progress.csv` during training. A gplearn generation hook leaves evolution unchanged (identical programs with logging on and off). T08D.1 (plot) remains TODO. Follow-up: shared `train_loss` column and an aligned table printout (banner, best markers, ETA, summary).
-- **2026-10-03:** Added T08D at the user's request: print and save validation loss and metrics at every GP generation and NN epoch while runs train, using a shared format. A validation-curve plot is lower-priority subtask T08D.1. Clarified that gplearn reports raw (unpenalized) training loss and that parsimony acts only in tournaments. Planning only.
-
-- **2026-10-03:** Expanded the derivation of the k > 1 lower bound (Lemma 6) and stated the bounds on F for all k as (P15) in `docs/birth_equations.md`. Added T15, the bounded boundary formulation `F = L + (U - L) sigmoid(G)` (user-approved idea), and T14, an audit of labels and sampling coverage against the analytical bounds.
-
+- **2026-11-28:** Started T14 with the conjecture test (`experiments/audit_analytical_bounds.py`, `docs/analytical_bounds_audit.md`).
+  - **Contradictions:** no feasible label above `1/k`; no infeasible label below the proven lower bound.
+  - **Conjecture:** none of the 14,920 valid get_lb2 infeasible solutions with k > 1 lies below `k^-3`. All 343 infeasible labels in the conjectured band are solver failures: 175 nonconvergence and 168 degenerate roots. They sit at k > 5.4 and gamma < 0.1, where failures are interleaved with feasible rows across the whole band. At large gamma, the labels bracket `k^-3` without resolving the sign of `Psi - k^-3`. The conjecture is not contradicted and stays unproven.
+  - **Degenerate roots:** a new failure mode. 1,580 rows with `success=true` but `lb ~ 1e-15`, detected with the (P6) length bracket. Their negative labels are kept under the practical policy.
+  - **T15:** keep the proven L as the default; `-3 log k` as an ablation.
   - **MATLAB recheck** (`experiments/get_lb2_recheck.m`; R2025a, DEBtool_M `dab109ba`). Run on 16 sampled corner failures from region B and 6 valid controls.
     - get_lb2 returns fzero's exit flag as `info`, and the generator treats any nonzero value as success. Degenerate roots are exit flag -5, fzero stopping at the residual's pole at `lb = 0`.
     - Degenerate roots and nonconvergence are the same failure; 4 of the 16 switched category on rerun.
     - Tighter ODE tolerances do not help.
     - fzero bracketed by the (P6) interval finds a converged feasible root for all 16 failures and reproduces all 6 controls.
     - Labels are unchanged. Whether to relabel or exclude these rows is for the user to decide. Future generation (T11) should check the exit flag and the (P6) bracket, or bracket the search.
+- **2026-11-28:** Completed T08H: configurable NN activation with unchanged default training. In a 30-epoch matched comparison ReLU beat SiLU for both formulations, but all runs were still improving at the last epoch, so T08G should come before drawing a conclusion. Both stay in the search.
+- **2026-11-28:** Discussed NN architecture improvements with the user. Added T08G (NN learning-rate schedule and epoch budget) and T08H (configurable activation, SiLU as a tuning choice against ReLU). Training temperature stays fixed per run and is searched, not learned. Ensembles are not being explored for now. Changed the example search spaces: NN dropout is now `choice([0, 0.05, 0.1, 0.2])` so no dropout is reachable, capacity extends to 4 layers and width 256, and boundary searches in both families add `boundary_temperature ~ loguniform(0.1, 2.0)`. A direct check confirmed the spaces pass the tuner's key checks and resolve to valid configs; no search was run.
+
+- **2026-11-28:** Reorganized validation scripts at the user's request. The reusable smoke checks moved to `experiments/checks/` (`gp_training`, `nn_training`, `tuning_metrics`); all three pass there. `gp_training` gained the archived-GP inference check from `validate_t06a`. Removed the one-off `validate_t06a.py`, which depended on git-ignored run directories and no longer ran, and `validate_t06bc.py`. Earlier entries keep the old script names.
+- **2026-11-28:** Discussed T08C with the user and recorded the findings in the task; no decision or code yet. Added T08F (GP population diversity measure) at the user's request. The user wants no ephemeral constants in GP; the shipped configs already use `const_range=None` with fixed named constants. GP algorithmic improvements, including a possible move to DEAP, are tracked as a Notion task.
+- **2026-11-28:** Completed T08E: high-recall D/E metrics, frozen order-statistic thresholds and regional recall in `evaluate/operating_point.py`. Every run saves `metrics/operating_point.json`, and the tuner defaults to `pauc_recall`. Tiny GP/NN searches and direct definition checks passed. A tiny GP already showed a worst cell recall of 0.953 against a global 0.990.
+- **2026-11-28:** Decided the tuning objective with the user. The models will be deployed in calibration and as an NN feasibility loss, so the objective must make false rejections rare, be reliable across the LHS domain, and not depend on prevalence; paper comparability is irrelevant. Recorded specificity at fixed recall (D), high-recall partial AUROC (E), an order-statistic rule for the frozen threshold, and regional diagnostics in `docs/tuning_metrics.md`. Added T08E to implement them. Planning and documentation only.
+- **2026-10-04:** Completed T08B: `src/debbirth/tuning.py` with example scripts `experiments/tune_{gp,nn}.py` (Ray Tune 2.58 + HyperOpt 0.3, now in `requirements.txt`). Per the user: every trial is a saved run, the selected trial is the artifact (no retraining), and `calibrate.py` is removed. Tiny GP/NN searches completed; their selected trials reloaded and reproduced exactly through the CLI.
+- **2026-10-03:** Added `--no-save` to the T08A CLI at the user's request: in-memory training and validation with printed progress and no directory or files. CLI and docs only; trainers unchanged.
+- **2026-10-03:** Completed T08D: GP and NN trainers print and stream per-step validation (shared `val_bce` plus `BinaryMetrics`) to `progress.csv` during training. A gplearn generation hook leaves evolution unchanged (identical programs with logging on and off). T08D.1 (plot) remains TODO. Follow-up: shared `train_loss` column and an aligned table printout (banner, best markers, ETA, summary).
+- **2026-10-03:** Added T08D at the user's request: print and save validation loss and metrics at every GP generation and NN epoch while runs train, using a shared format. A validation-curve plot is lower-priority subtask T08D.1. Clarified that gplearn reports raw (unpenalized) training loss and that parsimony acts only in tournaments. Planning only.
+
+- **2026-10-03:** Expanded the derivation of the k > 1 lower bound (Lemma 6) and stated the bounds on F for all k as (P15) in `docs/birth_equations.md`. Added T15, the bounded boundary formulation `F = L + (U - L) sigmoid(G)` (user-approved idea), and T14, an audit of labels and sampling coverage against the analytical bounds.
+
   Proved Corollary 4: as `g/f -> inf`, `Psi -> min(1, k^-3)` and `lambda_R -> 1/k`, the asymptote seen in the paper's plots, and the lower bound `lambda_low^3` is asymptotically exact. Whether `Psi > k^-3` for every gamma remains a conjecture.
 
   The paper's Section II "sufficient but not necessary" wording is a typo for "necessary but not sufficient", per the user. The note about it was removed from the docs, and AGENTS.md now says not to flag it. Planning and documentation only.
