@@ -18,7 +18,10 @@ def search_space(formulation):
     space = {
         "lr": tune.loguniform(1e-4, 1e-2),
         "weight_decay": tune.loguniform(1e-5, 1e-1),
-        "batch_size": tune.choice([64, 128, 256, 512]),
+        "batch_size": tune.choice([64, 128, 256, 512, 1024]),
+        # T08G: per-batch schedule. warmup_epochs and min_lr_fraction come from the base config
+        # (defaults 0: cosine decays to zero with no warmup); min_lr_fraction > 0 needs cosine.
+        "lr_schedule": tune.choice(["constant", "cosine"]),
         "dropout": tune.choice([0.0, 0.05, 0.1, 0.2]),  # discrete so that no dropout is reachable
         "activation": tune.choice(["relu", "silu"]),  # T08H; relu is the historical baseline
         # hidden_dims = [width] * n_layers

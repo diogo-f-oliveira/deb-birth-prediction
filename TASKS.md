@@ -17,7 +17,7 @@ Develop normalized and critical-boundary birth-feasibility models for both GP an
 - Use conda `debbirth` for code execution. Prefer direct scientific checks and small experiments over new test files. Do not create package infrastructure or a general experiment framework just to complete this backlog.
 - This file is a development plan, not a request to start every experiment now. Execute the scope of the active user request; no background scheduling is implied.
 
-**Current task:** None. T01-T07, T06A, T06B, T06C, T08A, T08B, T08D, T08E and T08H are complete (T08D.1 plot pending, lower priority).
+**Current task:** None. T01-T07, T06A, T06B, T06C, T08A, T08B, T08D, T08E, T08G and T08H are complete (T08D.1 plot pending, lower priority).
 
 **Next action:** T06D before relying on simplified GP exports; T14 audit and T15 bounded boundary variant before finalizing T08; T08 before T09. Follow the active user request. JSON-based tuning (T08B) is available; T08 fixes the final search spaces and budgets.
 
@@ -427,7 +427,7 @@ conda run -n debbirth python -m src.debbirth.train --model nn --formulation boun
 
 ### T08G - Improve the NN training schedule
 
-- [ ] **TODO** | Dependencies: T08B (tuner), T08D (`progress.csv`). Requested by the user on 2026-11-28. Independent of T15; fixes NN search ranges for T08 and must be done before T09.
+- [x] **DONE** | Dependencies: T08B (tuner), T08D (`progress.csv`). Requested by the user on 2026-11-28. Independent of T15; fixes NN search ranges for T08 and must be done before T09.
 - **Motivation:** NN training uses AdamW at a constant learning rate for a fixed 50 epochs (100 for `full_par`). With 2-4 inputs and about 160k training rows, the limit is more likely optimization than overfitting, and a schedule often matters as much as the architecture.
 - **Diagnose first:** compare `train_loss` and `val_loss` in existing NN `progress.csv` files (T08B/T08E checks and T05 runs). Note whether validation loss is still falling at the last epoch and how noisy it is. This shows whether the budget, the step size or capacity is the limit.
 - **Implement** as `TrainDEBBirthNetConfig` fields whose defaults reproduce current training exactly:
@@ -437,6 +437,30 @@ conda run -n debbirth python -m src.debbirth.train --model nn --formulation boun
 - **Interactions:** with `best_val_loss`, a decaying schedule usually puts the selected epoch near the end; record the selected epoch. The epoch budget and schedule must stay comparable across formulations for T09.
 - **Tuning:** add the schedule, epoch budget and wider batch sizes to `experiments/tune_nn.py`. Keep the budget recorded so sample-efficiency comparisons (T10) stay matched.
 - **Done when:** the options exist with unchanged default behavior (one direct check that a default run reproduces the previous `progress.csv`), and short normalized and boundary runs compare constant and scheduled training at the same epoch budget on validation. Findings and the chosen defaults/search ranges are recorded here.
+- **Result (2026-11-28):**
+  - **Diagnosis.** The existing tuner runs are two-epoch checks, so the curves came from the T08H comparison (30 epochs, full data). Training and validation BCE were almost equal in every run, so nothing overfit. Normalized validation BCE was still falling by about 0.01 every three epochs; boundary BCE was flattening with about ±0.001 noise. Both point to optimization and budget limits, not regularization.
+  - **Implemented** in `TrainDEBBirthNetConfig` and `train_net`: `lr_schedule` (`constant` default, `cosine`), `warmup_epochs` (linear, both schedules), `min_lr_fraction` (cosine floor) and `grad_clip_norm`, stepped per batch by `train.lr_factor`. `progress.csv` gains an `lr` column; `run_metadata.json` records the schedule. Constant with no warmup creates no scheduler. OneCycle was not added, being essentially warmup plus cosine with cyclic momentum. `ReduceLROnPlateau` was not added because it lets validation steer training. Documented in `docs/nn_formulations.md`.
+  - **Checks.** Default runs gave identical histories, selected epochs and weight hashes on commit `7ded070` and the new code. Direct checks: `lr_factor` values at warmup, midpoint and end; the logged `lr` matched the formula for a 6-epoch cosine run; invalid settings rejected; archived config loads as constant; a large clip norm leaves training unchanged and a tiny one changes it; the tuner resolves the new keys. Run: `results/runs/2026-11-28T15-26-32-976316_t08g_checks/`.
+  - **Comparison** on full train/val (no test data): `[32, 32]`, no dropout, batch 256, weight decay 1e-4, 60 epochs, `best_val_loss`, T = 1, seeds 42/43. Cosine runs use 2 warmup epochs and a floor of 0.01. Run: `results/runs/2026-11-28T15-27-03-761231_t08g_compare/` (`summary.json`, script copy). Values are seed 42 / 43.
+
+    | Formulation | Variant | Val BCE | `tnr_at_recall` | `pauc_recall` | MCC |
+    | --- | --- | --- | --- | --- | --- |
+    | normalized | relu, constant 1e-3 | 0.2883 / 0.3005 | 0.629 / 0.628 | 0.565 / 0.545 | 0.749 / 0.767 |
+    | normalized | relu, cosine 1e-3 | 0.3216 / 0.3157 | 0.596 / 0.608 | 0.525 / 0.537 | 0.719 / 0.740 |
+    | normalized | relu, cosine 3e-3 | 0.2581 / 0.2838 | 0.682 / 0.654 | 0.605 / 0.555 | 0.779 / 0.756 |
+    | normalized | silu, cosine 3e-3 | 0.2989 / 0.3237 | 0.621 / 0.580 | 0.531 / 0.503 | 0.759 / 0.739 |
+    | boundary | relu, constant 1e-3 | 0.2023 / 0.2019 | 0.949 / 0.943 | 0.823 / 0.814 | 0.956 / 0.957 |
+    | boundary | relu, cosine 1e-3 | 0.2034 / 0.2017 | 0.942 / 0.955 | 0.827 / 0.830 | 0.953 / 0.958 |
+    | boundary | relu, cosine 3e-3 | 0.2014 / 0.2014 | 0.962 / 0.959 | 0.831 / 0.826 | 0.960 / 0.961 |
+    | boundary | silu, cosine 3e-3 | 0.2029 / 0.2028 | 0.946 / 0.946 | 0.814 / 0.819 | 0.953 / 0.954 |
+
+  - **Interpretation.**
+    - A cosine schedule helps only with a higher peak rate. Cosine at 3e-3 was best for both formulations and both seeds on validation BCE and `tnr_at_recall`. Cosine at the same 1e-3 was worse than constant for normalized, because decaying an already small rate slows progress.
+    - Normalized is still far from converged at 60 epochs: the selected epoch is 56-60, training BCE equals validation BCE, and the gap between seeds is large. It needs a larger budget or rate. Whether capacity also limits it is untested here.
+    - Boundary is close to a plateau. Doubling the budget from 30 to 60 epochs and scheduling improved MCC from about 0.950 to 0.961. Its BCE includes the fixed-T term, so the absolute value has a floor above zero.
+    - SiLU stayed behind ReLU at the same schedule, consistent with T08H.
+  - **Search space.** `experiments/tune_nn.py` adds `lr_schedule: choice(["constant", "cosine"])` and batch size 1024. The search's `lr` range of 1e-4 to 1e-2 already covers 3e-3. Warmup and the cosine floor come from the base config (defaults 0), not the search.
+  - **Epoch budget.** It was deliberately not made a search dimension. With `best_val_loss` selection a longer run is almost never worse on validation, so the search would favour the largest budget and only measure cost. The budget is a protocol choice for T08 and must stay matched across formulations for T09/T10. The shipped NN configs use 50 epochs; these results suggest that is too few for normalized.
 
 ### T08H - Make the NN activation configurable
 
@@ -511,7 +535,8 @@ conda run -n debbirth python -m src.debbirth.train --model nn --formulation boun
 
 ### T14 - Audit labels and coverage against the analytical bounds
 
-- [ ] **TODO** | Dependencies: T02 audit outputs, T07 bounds. Informs T15 and T08; does not require new simulations.
+- [ ] **IN PROGRESS** | Dependencies: T02 audit outputs, T07 bounds. Informs T15 and T08; does not require new simulations.
+- **Status (2026-11-28):** the region classification, contradiction counts and conjecture test are done. They are in `experiments/audit_analytical_bounds.py` and `docs/analytical_bounds_audit.md`. Remaining: the band-width map over `(gamma, k)`, where k < 1 failures concentrate, and corner coverage against T02.
 - For every split row, classify the position relative to the proven band:
   - **certainly infeasible:** `k nu_b >= 1`;
   - **certainly feasible:** `nu_b` below the lower bound, i.e. `nu_b < 1` for `k <= 1`, or `nu_b < lambda_low^3` for `k > 1`;
@@ -552,6 +577,12 @@ conda run -n debbirth python -m src.debbirth.train --model nn --formulation boun
 
 ## Progress and decisions
 
+- **2026-11-28:** Completed T08G: per-batch cosine/constant learning-rate schedule with warmup, floor and gradient clipping; defaults reproduce earlier training exactly. In a matched 60-epoch comparison cosine at 3e-3 was best for both formulations; normalized is still undertrained at 60 epochs. The epoch budget stays a T08 protocol decision rather than a search dimension.
+- **2026-11-28:** Started T14 with the conjecture test (`experiments/audit_analytical_bounds.py`, `docs/analytical_bounds_audit.md`).
+  - **Contradictions:** no feasible label above `1/k`; no infeasible label below the proven lower bound.
+  - **Conjecture:** none of the 14,920 valid get_lb2 infeasible solutions with k > 1 lies below `k^-3`. All 343 infeasible labels in the conjectured band are solver failures: 175 nonconvergence and 168 degenerate roots. They sit at k > 5.4 and gamma < 0.1, where failures are interleaved with feasible rows across the whole band. At large gamma, the labels bracket `k^-3` without resolving the sign of `Psi - k^-3`. The conjecture is not contradicted and stays unproven.
+  - **Degenerate roots:** a new failure mode. 1,580 rows with `success=true` but `lb ~ 1e-15`, detected with the (P6) length bracket. Their negative labels are kept under the practical policy.
+  - **T15:** keep the proven L as the default; `-3 log k` as an ablation.
 - **2026-11-28:** Completed T08H: configurable NN activation with unchanged default training. In a 30-epoch matched comparison ReLU beat SiLU for both formulations, but all runs were still improving at the last epoch, so T08G should come before drawing a conclusion. Both stay in the search.
 - **2026-11-28:** Discussed NN architecture improvements with the user. Added T08G (NN learning-rate schedule and epoch budget) and T08H (configurable activation, SiLU as a tuning choice against ReLU). Training temperature stays fixed per run and is searched, not learned. Ensembles are not being explored for now. Changed the example search spaces: NN dropout is now `choice([0, 0.05, 0.1, 0.2])` so no dropout is reachable, capacity extends to 4 layers and width 256, and boundary searches in both families add `boundary_temperature ~ loguniform(0.1, 2.0)`. A direct check confirmed the spaces pass the tuner's key checks and resolve to valid configs; no search was run.
 

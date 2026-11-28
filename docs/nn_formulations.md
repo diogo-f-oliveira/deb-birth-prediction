@@ -107,6 +107,29 @@ supply those weights. Config construction/loading creates no output directories;
 resolved output paths and computed positive weights are returned in
 `train_config`, without mutating the input config.
 
+### Learning-rate schedule and clipping (T08G)
+
+The optimizer is AdamW. `lr_schedule` sets the learning-rate multiplier of `lr`,
+stepped once per training batch (`train.lr_factor`):
+
+- `"constant"` (default): 1 after any warmup. With `warmup_epochs=0` no scheduler
+  is created, and training is bit-identical to the pre-T08G code.
+- `"cosine"`: after warmup, decays as
+  `m + (1 - m) (1 + cos(pi t)) / 2` with `m = min_lr_fraction`, where `t` runs
+  from 0 at the first post-warmup batch to 1 after the last batch.
+- `warmup_epochs` (both schedules, default 0, less than `epochs`): the multiplier
+  ramps linearly as `(step + 1) / warmup_steps` and reaches 1 at the last warmup
+  batch.
+
+`min_lr_fraction` is in `[0, 1)` and is rejected unless the schedule is cosine.
+`grad_clip_norm` (default `None`) clips the global gradient L2 norm before each
+step. The settings are saved in the config and in `run_metadata.json`
+(`lr_schedule`), and `progress.csv` has an `lr` column with the rate of each
+epoch's last batch. The schedule ignores validation, so it does not let
+validation data steer training. With a decaying rate and `best_val_loss`,
+the selected epoch is usually near the end. A OneCycle schedule was not added:
+it is essentially warmup plus cosine with a cyclic Adam momentum.
+
 ## Inference and artifacts
 
 ```python

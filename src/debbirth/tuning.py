@@ -46,13 +46,14 @@ GP_TRAIN_FIELDS = ("boundary_temperature", "class_weights", "progress_every", "v
 GP_OPERATOR_GROUP = ("p_reproduction", "p_mutation_total", "mutation_u1", "mutation_u2")
 GP_OPERATOR_FIELDS = ("p_crossover", "p_subtree_mutation", "p_hoist_mutation", "p_point_mutation")
 NN_FIELDS = ("epochs", "batch_size", "lr", "weight_decay", "scaling_type", "checkpoint_selection",
-             "boundary_temperature", "use_pos_weight", "progress_every", "num_workers", "device")
+             "boundary_temperature", "use_pos_weight", "progress_every", "num_workers", "device",
+             "lr_schedule", "warmup_epochs", "min_lr_fraction", "grad_clip_norm")
 NN_NET_FIELDS = ("hidden_dims", "dropout", "activation")
 NN_WIDTH_GROUP = ("n_layers", "width")  # -> hidden_dims = [width] * n_layers
 # Fixed by the base config or managed by the tuner; repeated training seeds belong to T09.
 MANAGED_KEYS = ("seed", "data_spec", "data_dir", "data_splits", "outdir", "run_name")
 INT_KEYS = {"population_size", "generations", "tournament_size", "progress_every", "verbose", "num_workers",
-            "epochs", "batch_size", "n_layers", "width"}
+            "epochs", "batch_size", "n_layers", "width", "warmup_epochs"}
 SUMMARY_METRICS = ("pauc_recall", "tnr_at_recall", "tpr_at_threshold", "worst_cell_recall", "frozen_tau",
                    "frozen_val_tpr", "frozen_val_tnr", "f1_macro", "mcc", "recall_pos", "recall_neg", "fp", "fn",
                    "log_loss")

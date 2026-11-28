@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from typing import List, Optional, Any
 from pathlib import Path
 
+import numpy as np
+
 from ...data.schema import DatasetSpec
 from ...utils.paths import resolve_repo_path
 from ...utils.config import save_config_json
@@ -14,6 +16,8 @@ from ...data.load import SPLIT_TYPES
 
 # Hidden-layer activations (T08H). relu and silu use Kaiming init; tanh uses Xavier init.
 NN_ACTIVATIONS = ("relu", "silu", "tanh")
+# Learning-rate schedules (T08G); see lr_factor in train.py.
+LR_SCHEDULES = ("constant", "cosine")
 
 
 @dataclass
@@ -28,6 +32,14 @@ class TrainDEBBirthNetConfig:
     batch_size: int = 128
     lr: float = 1e-3
     weight_decay: float = 1e-2
+    # Learning-rate schedule (T08G), stepped per batch. "constant" with no warmup is the
+    # historical training. "cosine" decays from lr to min_lr_fraction * lr over the
+    # post-warmup batches. warmup_epochs > 0 ramps linearly from lr/warmup_batches to lr.
+    lr_schedule: str = "constant"  # constant | cosine
+    warmup_epochs: int = 0
+    min_lr_fraction: float = 0.0
+    # Clip the global gradient L2 norm to this value; None disables clipping.
+    grad_clip_norm: Optional[float] = None
 
     # Model architecture
     net_config: DEBBirthNetConfig = None
@@ -72,6 +84,17 @@ class TrainDEBBirthNetConfig:
             raise ValueError("progress_every must be a nonnegative integer (0 disables progress logging).")
         if self.epochs < 1 or self.batch_size < 1:
             raise ValueError("epochs and batch_size must be positive.")
+        if self.lr_schedule not in LR_SCHEDULES:
+            raise ValueError(f"lr_schedule must be one of {LR_SCHEDULES}, got {self.lr_schedule!r}.")
+        if isinstance(self.warmup_epochs, bool) or not isinstance(self.warmup_epochs, int) \
+                or not 0 <= self.warmup_epochs < self.epochs:
+            raise ValueError("warmup_epochs must be an integer with 0 <= warmup_epochs < epochs.")
+        if not 0.0 <= self.min_lr_fraction < 1.0:
+            raise ValueError("min_lr_fraction must be in [0, 1).")
+        if self.lr_schedule != "cosine" and self.min_lr_fraction != 0.0:
+            raise ValueError("min_lr_fraction applies only to lr_schedule='cosine'.")
+        if self.grad_clip_norm is not None and not (np.isfinite(self.grad_clip_norm) and self.grad_clip_norm > 0):
+            raise ValueError("grad_clip_norm must be None or a finite positive number.")
         if self.pos_weight is not None:
             validate_temperature(self.pos_weight)
             if not self.use_pos_weight:

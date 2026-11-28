@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 import csv
+import math
 from dataclasses import asdict, replace
+from functools import partial
 from pathlib import Path
 from time import perf_counter
 from typing import Any, Dict, List
@@ -22,6 +24,23 @@ from ...evaluate.progress import PROGRESS_FILENAME, ProgressLogger
 from ...utils.pytorch import set_seed, resolve_device
 from ...utils.config import validate_training_mode
 from ...utils.results import resolve_run_config, save_run_metadata
+
+
+def lr_factor(step, *, schedule, total_steps, warmup_steps, min_fraction):
+    """Multiplier of cfg.lr for 0-based batch `step` (T08G).
+
+    Warmup ramps linearly, reaching 1 at the last warmup batch: (step + 1) / warmup_steps.
+    After warmup, "constant" stays at 1 and "cosine" follows
+    min_fraction + (1 - min_fraction) * (1 + cos(pi * t)) / 2, with t going from 0 at the
+    first post-warmup batch to 1 after the last batch, so the last batch is slightly above
+    min_fraction.
+    """
+    if step < warmup_steps:
+        return (step + 1) / warmup_steps
+    if schedule == "constant":
+        return 1.0
+    t = (step - warmup_steps) / max(1, total_steps - warmup_steps)
+    return min_fraction + (1.0 - min_fraction) * 0.5 * (1.0 + math.cos(math.pi * t))
 
 
 def _default_run_name(cfg):
@@ -212,6 +231,17 @@ def train_net(cfg: TrainDEBBirthNetConfig, save: bool = False, *, prepared=None,
         loss_fn = torch.nn.BCEWithLogitsLoss()
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
+    # Historical constant training creates no scheduler, so it stays bit-identical (T08G).
+    scheduler = None
+    if cfg.lr_schedule != "constant" or cfg.warmup_epochs:
+        steps_per_epoch = len(dataloaders["train"])
+        scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, partial(
+            lr_factor, schedule=cfg.lr_schedule, total_steps=cfg.epochs * steps_per_epoch,
+            warmup_steps=cfg.warmup_epochs * steps_per_epoch, min_fraction=cfg.min_lr_fraction))
+    data_metadata["lr_schedule"] = {
+        "schedule": cfg.lr_schedule, "warmup_epochs": cfg.warmup_epochs, "min_lr_fraction": cfg.min_lr_fraction,
+        "stepping": "per batch", "grad_clip_norm": cfg.grad_clip_norm,
+        "progress_lr": "learning rate of the epoch's last batch"}
 
     history: List[EpochBinaryMetrics] = []
     selected_epoch, best_loss, selected_state = None, float("inf"), None
@@ -227,7 +257,7 @@ def train_net(cfg: TrainDEBBirthNetConfig, save: bool = False, *, prepared=None,
                             path=cfg.outdir / PROGRESS_FILENAME if save else None,
                             title=(f"NN {cfg.data_spec.formulation} | {cfg.epochs} epochs | "
                                    f"checkpoint {cfg.checkpoint_selection} | seed {cfg.seed} | device {device}"),
-                            extra_columns=("val_loss",))
+                            extra_columns=("val_loss", "lr"))
 
     # Train epochs (no early stopping)
     with logger:
@@ -243,7 +273,12 @@ def train_net(cfg: TrainDEBBirthNetConfig, save: bool = False, *, prepared=None,
                 if not torch.isfinite(loss) or not torch.isfinite(logits).all():
                     raise FloatingPointError("Nonfinite training loss/logits.")
                 loss.backward()
+                if cfg.grad_clip_norm is not None:
+                    torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.grad_clip_norm)
+                epoch_lr = optimizer.param_groups[0]["lr"]  # the rate this step uses
                 optimizer.step()
+                if scheduler is not None:
+                    scheduler.step()
 
                 total_train_loss += float(loss.item()) * len(y)
                 train_count += len(y)
@@ -276,7 +311,7 @@ def train_net(cfg: TrainDEBBirthNetConfig, save: bool = False, *, prepared=None,
 
             if logger.due(epoch):
                 logger.log(epoch, train_loss=train_loss, metrics=val_metrics, val_bce=val_bce, val_eval_s=val_eval_s,
-                           val_loss=val_loss)
+                           val_loss=val_loss, lr=epoch_lr)
 
     if selected_state is not None:
         model.load_state_dict(selected_state)
