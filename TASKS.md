@@ -19,7 +19,7 @@ Develop normalized and critical-boundary birth-feasibility models for both GP an
 
 **Current task:** None. T01-T07, T06A, T06B, T06C, T08A, T08B, T08D, T08E, T08G and T08H are complete (T08D.1 plot pending, lower priority).
 
-**Next action:** T06D before relying on simplified GP exports; T14 audit and T15 bounded boundary variant before finalizing T08; T08 before T09 (T17 found no false feasible labels). Follow the active user request. JSON-based tuning (T08B) is available; T08 fixes the final search spaces and budgets.
+**Next action:** T06D before relying on simplified GP exports; T14 audit and T15 bounded boundary variant before finalizing T08; T16A (relabelling with a bracketed solver) and T08 before T09; rerun T08 tuning on the new labels. Follow the active user request. JSON-based tuning (T08B) is available; T08 fixes the final search spaces and budgets.
 
 ## Model comparison
 
@@ -595,34 +595,55 @@ conda run -n debbirth python -m src.debbirth.train --model nn --formulation boun
 - **Optional:** for `k > 1`, an alternative parametrization learns the critical birth length `lambda_R in (lambda_low, 1)` and sets `Psi = lambda_R^2 (x_b + lambda_R (1 - x_b)) / k`. Consider it only if the bounded F variant motivates it.
 - **Done when:** NN and GP bounded variants train, save, reload and predict through the existing workflows. A small run confirms the bounds hold on extreme inputs, `F(gamma, 1) = 0`, decisions are strict and probability decreases with maturity. The variant is included in the T08 protocol as an explicit comparison or ablation.
 
-### T16 - Robust birth solver and feasibility check for DEBtool (upstream PR)
+### T16 - Robust birth solver and feasibility check (split into T16A and T16B)
 
-- [ ] **TODO** | Dependencies: T07 (proofs), T14 findings. Independent of model training; it does not block T08/T09.
-- **Goal:** write a length-at-birth solver and a birth-feasibility check that use the analytical results and do not break down where get_lb and get_lb2 do. Contribute them to DEBtool (`add-my-pet/DEBtool_M`) through an issue and a pull request.
+Split on 2026-11-28 at the user's request. T16A produces the solver and the new labels for this project and is a priority before T09. T16B contributes the solver to DEBtool and can come later.
+
 - **Evidence so far:**
   - **f dependence (proven, `docs/birth_equations.md`, elimination of the maternal food level).** Feasibility depends on f only through the normalized `gamma = g/f` and `nu_b = v_Hb/f^3`. The birth problem therefore has two parameters `(gamma, k)` plus `nu_b`, and the ODEs simplify accordingly. Birth is not independent of f in the original variables.
   - **get_lb instability (user observation).** get_lb (Newton-Raphson) breaks down in a band of points. The `*_get_lb*.csv` grid files in `data/raw/` (including a `tol1em10` variant) are the evidence; it is not yet documented in the repository. Document it here.
-  - **get_lb2 failures (T14).** get_lb2 (shooting plus unbracketed fzero) breaks down in a corner, `k > 7` and `gamma < 0.1` in the LHS data.
+  - **get_lb2 failures (T14).** get_lb2 (shooting plus unbracketed fzero) breaks down in two corners of the LHS data, both with `gamma < 0.1`: `k > 7`, and `k <= 1`. At `k <= 1`, an estimated 2,300–5,300 failures are feasible.
     - Its residual has a pole at `lb = 0`, and fzero can stop there with exit flag -5.
     - get_lb2 returns fzero's exit flag as `info`; our generator treats any nonzero value as success.
     - Degenerate roots and nonconvergence are the same failure.
     - Tighter ODE tolerances do not help.
     - Bracketing fzero with the (P6) interval `f nu_b^(1/3) < lb < f (k nu_b)^(1/3)` (for k > 1) recovered a converged feasible root for all 16 sampled failures and reproduced the 6 controls. That is a small sample, not a validation.
   - **Analytical bounds.** The proven rules decide 54% of the LHS rows without any ODE solve: infeasible if `k v_Hb >= f^3`; feasible below the lower bound. The conjectured `Psi > k^-3` would add about 4%, but it cannot be used as a rule until it is proven (T07 / T14).
+
+### T16A - Bracketed solver, validation and relabelling
+
+- [ ] **TODO (priority: before T09)** | Dependencies: T07 (proofs), T14, T17.
+- **Goal:** label the existing 199,989 split rows by mathematical feasibility with a (P6)-bracketed solver, and validate the solver in the same run. The sampled inputs and the splits do not change; only the labels are recomputed.
+- **Solver.**
+  - Start from `experiments/bracketed_birth_check.m`: get_lb2's residual, fzero bracketed by (P6) for lambda_b <= 1, and the birth rule applied to the root.
+  - Apply the proven rules first and solve only inside the band.
+  - Return an explicit status: feasible, infeasible (growth-limited, no root up to lambda_b = 1), or solver failure.
+  - Record the fzero exit flag, the root, the residual and the runtime per row. Run in parallel and resumably, like `check_feasible_exitflags.m`.
+- **One run on all rows both relabels and validates:**
+  - **Agreement.** Where get_lb2 gave a valid solution (`solved_valid`), the new `lb` and label must match the stored ones. Report disagreements.
+  - **Failures.** Report how the old failure classes (nonconvergence, degenerate root, timeout) resolve, by region and `(gamma, k)`, including both corners found in T14.
+  - **Proven bounds.** Labels must agree with them everywhere.
+  - **Runtime.** Report it, including the worst cases.
+- **Extra check near the boundary.** Re-solve a subset close to the new boundary (smallest margin between the root and the viability condition) with tighter ODE tolerances. Report label flips; they measure how far the ODE tolerance limits label accuracy.
+- **Outputs.**
+  - Write the new labels as new columns (for example `reached_birth_math`, `birth_status`), keeping `reached_birth` unchanged for the CONTROLO'26 reproduction and comparison.
+  - Do not overwrite the processed CSVs without the user's approval. Prefer a separate labels file keyed by split and row, read by the loader through an explicit option.
+- **Policy.** Training on the new labels changes the target from "get_lb2 succeeds within its budget" to mathematical feasibility.
+  - Update the scientific contract in `AGENTS.md` and `docs/formulations_and_data.md` once the user approves.
+  - Rerun T08 tuning results on the new labels before T09.
+  - Rerun the T14 coverage check on the new labels.
+- **Done when:** the new labels exist with their diagnostics, a validation report in `docs/` covers agreement, how the failures resolve, near-boundary tolerance sensitivity and runtime, and the loader can select the label set.
+
+### T16B - DEBtool issue and pull request
+
+- [ ] **TODO** | Dependencies: T16A. Not a blocker for T09.
 - **Scope:**
-  - **Feasibility check.** Apply the proven rules first, then solve only inside the band. Return an explicit status (feasible / infeasible / solver failure) rather than overloading a numerical flag.
-  - **Length at birth.** Work in normalized variables. Bracket the root using (P6) for every k: `(k nu_b)^(1/3) < lambda_b < nu_b^(1/3)` for k < 1, the exact `lambda_b = nu_b^(1/3)` for k = 1, and the k > 1 interval above. Check fzero's exit flag and the bracket on the result.
-  - **Optional: the critical maturity directly.** Compute `Psi(gamma, k)`: `Phi(1)` for k <= 1, and `Phi(lambda_R)` with `lambda_R` the unique root of D in `(lambda_low, 1)` for k > 1. Feasibility is then `nu_b < Psi` without solving for `lb` per egg. This needs care with quadrature accuracy; an earlier scratch estimate was wrong for that reason.
-  - **Validation.**
-    - Compare against get_lb and get_lb2 where they converge, on the LHS data and the grid files.
-    - Report the get_lb2 corner, the get_lb band, runtime, and agreement with the proven bounds and with (P6).
-    - Use the existing labels only as a comparison; this task does not relabel the training data.
-  - **Upstream.** Read DEBtool's contribution conventions. Open an issue describing the get_lb2 exit-flag passthrough and the pole at `lb = 0`, with a minimal example, then a PR with the new functions and documentation. Opening the issue or PR is an outward action and needs the user's explicit go-ahead.
-  - **Our generator.** `parallel_gen_birth_pred_lhs_bound_v_Hb.m` should check `info > 0` and the (P6) bracket, or call the new solver. Any regenerated data changes the practical target and needs a recorded solver policy (T11).
-- **Done when:**
-  - The new functions exist on a DEBtool branch, with help text in DEBtool style.
-  - A validation report in `docs/` covers the get_lb band, the get_lb2 corner, agreement where the old solvers converge, and runtime.
-  - The issue and PR are opened with the user's approval, and their links are recorded here.
+  - **Functions.** Turn the T16A solver into DEBtool-style functions in normalized variables: a feasibility check (proven rules first, explicit status) and a bracketed length at birth.
+  - **Optional.** A direct `Psi(gamma, k)`: `Phi(1)` for k <= 1, `Phi(lambda_R)` for k > 1. This needs care with quadrature accuracy; an earlier scratch estimate was wrong for that reason.
+  - **Validation.** Also compare against get_lb on the `*_get_lb*.csv` grid files, and document the get_lb band.
+  - **Upstream.** Read DEBtool's contribution conventions. Open an issue describing the get_lb2 exit-flag passthrough and the pole at `lb = 0`, with a minimal example, then a PR. Opening either is an outward action and needs the user's explicit go-ahead.
+  - **Our generator.** It already checks `info > 0` and the (P6) bracket (T17); switch it to the new solver for any future data (T11).
+- **Done when:** the functions exist on a DEBtool branch with DEBtool-style help text, and the issue and PR are opened with the user's approval, with their links recorded here.
 
 ### T17 - Check get_lb2 exit flags on feasible labels and fix the generator
 
@@ -653,6 +674,7 @@ conda run -n debbirth python -m src.debbirth.train --model nn --formulation boun
 ## Progress and decisions
 
 - **2026-11-28:** Completed T08G: per-batch cosine/constant learning-rate schedule with warmup, floor and gradient clipping; defaults reproduce earlier training exactly. In a matched 60-epoch comparison cosine at 3e-3 was best for both formulations; normalized is still undertrained at 60 epochs. The epoch budget stays a T08 protocol decision rather than a search dimension.
+- **2026-11-28:** Split T16 at the user's request. T16A (bracketed solver, validation and relabelling of the existing rows) is a priority before T09; T16B (DEBtool issue and PR) comes later. One full run of the bracketed solver both relabels and validates against the converged get_lb2 rows.
 - **2026-11-28:** Completed T14.
   - **Band width.** `audit_analytical_bounds.py` now adds the analytical band-width map. It is up to about 11 decades at k > 1, gamma = 1e-3.
   - **Failure neighbourhoods.** Each failure is classified by its 10 nearest valid solutions. Failures are infeasible-side except in two corners, k > 7 and k <= 1, both with gamma < 0.1.
