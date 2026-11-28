@@ -37,6 +37,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from scipy.spatial import cKDTree
 
 ROOT = Path(__file__).resolve().parents[1]
 SPLITS = ("train", "val", "test")
@@ -242,6 +243,114 @@ def write_plots(df, outdir):
     return ["conjecture_margin.png", "region_B_gamma_k.png"]
 
 
+def band_width_plot(outdir):
+    """Analytical width of the undecided band, log10(U/L), over (gamma, k): no data involved.
+    U = 1/k; L = 1 (k <= 1) or lambda_low^3 (k > 1)."""
+    lg = np.linspace(-3, 3, 301)
+    lk = np.linspace(-4, 1, 251)
+    G, K = np.meshgrid(lg, lk)
+    k = 10.0**K
+    xb = 1 / (1 + 10.0**-G)
+    log10_L = np.where(k > 1, 3 * np.log10(np.where(k > 1, xb / (k - 1 + xb), 1.0)), 0.0)
+    width = -np.log10(k) - log10_L
+    fig, ax = plt.subplots(figsize=(7.5, 4.8), constrained_layout=True)
+    im = ax.pcolormesh(G, K, width, shading="auto", cmap="viridis")
+    cs = ax.contour(G, K, width, levels=[0.5, 1, 2, 3, 4, 6, 8], colors="w", linewidths=0.7)
+    ax.clabel(cs, fmt="%g", fontsize=7)
+    ax.axhline(0, color="r", lw=1, ls="--", label="k = 1 (zero width)")
+    ax.set_xlabel(r"$\log_{10}\gamma$")
+    ax.set_ylabel(r"$\log_{10}k$")
+    ax.set_title(r"Width of the undecided band, $\log_{10}(U/L)$ in decades of $\nu_b$")
+    fig.colorbar(im, ax=ax, label="decades")
+    ax.legend(loc="lower left", fontsize=8)
+    fig.savefig(outdir / "band_width.png", dpi=150)
+    plt.close(fig)
+    pick = lambda g, kk: float(-np.log10(kk) - (3 * np.log10((1 / (1 + 10.0**-g)) / (kk - 1 + 1 / (1 + 10.0**-g)))
+                                                if kk > 1 else 0.0))
+    return {"examples_decades": {f"log10_gamma={g},k={kk}": pick(g, kk)
+                                 for g in (-3, 0, 3) for kk in (1e-4, 0.1, 2, 10)}}
+
+
+NEIGHBOURS = 10
+
+
+def failure_neighbourhoods(df):
+    """Where do practical failures sit? For each failed row (nonconvergence, degenerate root,
+    timeout), take its NEIGHBOURS nearest rows with a valid get_lb2 solution in
+    (log10 gamma, log10 k, log10 nu_b), all in decades, and record the fraction labelled feasible.
+    Mostly feasible neighbours mean the failure lies inside the observed feasible region
+    (a probable false negative of the practical target); mostly infeasible means it lies
+    where the solved labels are infeasible anyway."""
+    x = np.column_stack([df.log_gamma, np.log(df.k), df.log_nu_b]) / np.log(10)
+    valid = (df.diagnostic == "solved_valid").to_numpy()
+    tree = cKDTree(x[valid])
+    failed = df.diagnostic.isin(["nonconvergence", "solved_degenerate", "timeout"]).to_numpy()
+    dist, idx = tree.query(x[failed], k=NEIGHBOURS)
+    frac = df.reached_birth.to_numpy()[valid][idx].mean(axis=1)
+    out = df.loc[failed, ["split", "g", "k", "v_Hb", "f", "diagnostic", "region", "log_gamma", "log_nu_b"]].copy()
+    out["frac_feasible_neighbours"] = frac
+    out["median_neighbour_distance"] = np.median(dist, axis=1)
+    out["neighbourhood"] = pd.cut(frac, [-0.01, 0.2, 0.8, 1.0],
+                                  labels=["infeasible_region", "near_boundary", "feasible_region"])
+    out["k_regime"] = np.where(out.k > 1, "k>1", "k<=1")
+    return out
+
+
+def coverage_table(df):
+    """Training rows near the practical boundary per (log10 gamma, log10 k) half-decade cell.
+    A row is near the boundary if its NEIGHBOURS nearest training rows (decade coordinates)
+    contain both labels."""
+    tr = df[df.split == "train"]
+    x = np.column_stack([tr.log_gamma, np.log(tr.k), tr.log_nu_b]) / np.log(10)
+    _, idx = cKDTree(x).query(x, k=NEIGHBOURS + 1)
+    y = tr.reached_birth.to_numpy()
+    lab = y[idx]
+    mixed = lab.min(axis=1) != lab.max(axis=1)
+    cells = pd.DataFrame({
+        "log10_gamma_bin": pd.cut(tr.log_gamma / np.log(10), np.arange(-3, 3.01, 0.5)),
+        "log10_k_bin": pd.cut(np.log10(tr.k), np.arange(-4, 1.01, 0.5)),
+        "near_boundary": mixed, "feasible": y})
+    g = cells.groupby(["log10_k_bin", "log10_gamma_bin"], observed=False)
+    return pd.DataFrame({"rows": g.size(), "near_boundary_rows": g.near_boundary.sum(),
+                         "feasible_rows": g.feasible.sum()})
+
+
+def write_failure_and_coverage_plots(df, fails, cov, outdir):
+    k0 = df[df.k <= 1]
+    s = k0.log_nu_b / -np.log(k0.k)     # 0 at nu_b = 1 (proven lower bound), 1 at 1/k (upper bound)
+    cat = categories(k0)
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4.8), constrained_layout=True)
+    ax = axes[0]
+    for key in ("feasible", "solved_valid", "nonconvergence", "solved_degenerate", "timeout"):
+        m = cat == key
+        label, color, size = STYLE[key]
+        ax.scatter(k0.log_gamma[m] / np.log(10), s[m], s=size, c=color, lw=0, alpha=0.4,
+                   label=f"{label} ({m.sum()})", rasterized=True)
+    ax.axhline(0, color="green", lw=1.2, label=r"proven lower bound $\nu_b = 1$")
+    ax.axhline(1, color="k", lw=1, ls="--", label=r"proven upper bound $\nu_b = 1/k$")
+    ax.set_ylim(-0.6, 1.6)
+    ax.set_xlabel(r"$\log_{10}\gamma$")
+    ax.set_ylabel(r"band position $\log\nu_b / (-\log k)$")
+    ax.set_title(r"$k \leq 1$: outcomes in the band")
+    ax.legend(fontsize=7, markerscale=2, loc="upper right")
+
+    ax = axes[1]
+    pivot = cov.near_boundary_rows.unstack("log10_gamma_bin")
+    im = ax.imshow(pivot.to_numpy(float), origin="lower", aspect="auto", cmap="magma",
+                   extent=(-3, 3, -4, 1), norm=matplotlib.colors.LogNorm(vmin=1, vmax=max(pivot.max().max(), 2)))
+    for (i, j), v in np.ndenumerate(pivot.to_numpy()):
+        if v < 20:
+            ax.text(-3 + 0.5 * j + 0.25, -4 + 0.5 * i + 0.25, int(v), ha="center", va="center",
+                    fontsize=6, color="c")
+    ax.set_xlabel(r"$\log_{10}\gamma$")
+    ax.set_ylabel(r"$\log_{10}k$")
+    ax.set_title("Training rows near the practical boundary (cells < 20 annotated)")
+    fig.colorbar(im, ax=ax, label="rows")
+    fig.savefig(outdir / "failures_and_coverage.png", dpi=150)
+    plt.close(fig)
+    return ["band_width.png", "failures_and_coverage.png"]
+
+
 def git_revision():
     try:
         rev = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True)
@@ -279,9 +388,20 @@ def main():
              "execution_time", "region", "diagnostic", "log_gamma", "log_nu_b", "conj_margin"]
             ].to_csv(outdir / "flagged_rows.csv", index=False)
 
+    band_width = band_width_plot(outdir)
+    fails = failure_neighbourhoods(df)
+    fails.to_csv(outdir / "failure_neighbourhoods.csv", index=False)
+    fail_table = (fails.groupby(["k_regime", "region", "diagnostic", "neighbourhood"], observed=True)
+                  .size().rename("rows"))
+    fail_table.to_csv(outdir / "failure_neighbourhood_counts.csv")
+    cov = coverage_table(df)
+    cov.to_csv(outdir / "boundary_coverage.csv")
+    extra_figures = write_failure_and_coverage_plots(df, fails, cov, outdir)
+    feasible_region_fails = fails[fails.neighbourhood == "feasible_region"]
+
     resolved = df.region.isin(["A_proven_feasible", "D_infeasible"])
     summary = {
-        "task": "T14 (conjecture test and region classification)",
+        "task": "T14",
         "rows": len(df),
         "model_free_resolved_fraction": float(resolved.mean()),
         "model_free_resolved_fraction_with_conjecture": float((resolved | (df.region == "B_conjectured")).mean()),
@@ -295,7 +415,25 @@ def main():
         "degenerate_rows_all_k": int((df.diagnostic == "solved_degenerate").sum()),
         "degenerate_max_lambda_b": float(df.loc[df.diagnostic == "solved_degenerate", "lambda_b"].max()),
         "conjecture": conjecture_evidence(df),
-        "figures": write_plots(df, outdir),
+        "band_width": band_width,
+        "failures": {
+            "neighbours": NEIGHBOURS,
+            "by_k_regime_and_neighbourhood": {f"{a}|{b}": int(v) for (a, b), v in
+                                              fails.groupby(["k_regime", "neighbourhood"], observed=True)
+                                              .size().items()},
+            "feasible_region_k_range": [float(feasible_region_fails.k.min()), float(feasible_region_fails.k.max())]
+            if len(feasible_region_fails) else None,
+            "feasible_region_log10_gamma_range": [float(feasible_region_fails.log_gamma.min() / np.log(10)),
+                                                  float(feasible_region_fails.log_gamma.max() / np.log(10))]
+            if len(feasible_region_fails) else None,
+        },
+        "coverage": {
+            "cells": int(len(cov)), "cells_with_rows": int((cov.rows > 0).sum()),
+            "cells_with_lt_20_near_boundary_rows": int((cov.near_boundary_rows < 20).sum()),
+            "cells_with_0_near_boundary_rows": int((cov.near_boundary_rows == 0).sum()),
+            "near_boundary_train_rows": int(cov.near_boundary_rows.sum()),
+        },
+        "figures": write_plots(df, outdir) + extra_figures,
         "python": platform.python_version(),
         "versions": {p: importlib.metadata.version(p) for p in ("numpy", "pandas", "matplotlib")},
         "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
@@ -311,8 +449,10 @@ def main():
     print(p6.to_string(), "\n")
     for col in ("max_t_feasible", "min_t_valid_infeasible", "failed_rows_below_k_minus_3"):
         print(col, "\n", bins[col].unstack("log10_gamma_bin").round(3).to_string(), "\n")
+    print(fail_table.to_string(), "\n")
     print(json.dumps({k: summary[k] for k in ("model_free_resolved_fraction",
-                      "model_free_resolved_fraction_with_conjecture", "contradictions", "conjecture")}, indent=2))
+                      "model_free_resolved_fraction_with_conjecture", "contradictions", "conjecture",
+                      "band_width", "failures", "coverage")}, indent=2))
     print(f"Audit outputs: {outdir}")
 
 

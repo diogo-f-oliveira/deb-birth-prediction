@@ -1,5 +1,5 @@
 {
-  "task": "T14 (conjecture test and region classification)",
+  "task": "T14",
   "rows": 199989,
   "model_free_resolved_fraction": 0.5418348009140502,
   "model_free_resolved_fraction_with_conjecture": 0.5808619474071074,
@@ -76,9 +76,53 @@
       ]
     }
   },
+  "band_width": {
+    "examples_decades": {
+      "log10_gamma=-3,k=0.0001": 4.0,
+      "log10_gamma=-3,k=0.1": 1.0,
+      "log10_gamma=-3,k=2": 8.7015731689297,
+      "log10_gamma=-3,k=10": 10.864174372937189,
+      "log10_gamma=0,k=0.0001": 4.0,
+      "log10_gamma=0,k=0.1": 1.0,
+      "log10_gamma=0,k=2": 1.130333768495006,
+      "log10_gamma=0,k=10": 2.8362608028584875,
+      "log10_gamma=3,k=0.0001": 4.0,
+      "log10_gamma=3,k=0.1": 1.0,
+      "log10_gamma=3,k=2": 0.6027112702446529,
+      "log10_gamma=3,k=10": 2.0011720677497307
+    }
+  },
+  "failures": {
+    "neighbours": 10,
+    "by_k_regime_and_neighbourhood": {
+      "k<=1|infeasible_region": 58304,
+      "k<=1|near_boundary": 1851,
+      "k<=1|feasible_region": 1022,
+      "k>1|infeasible_region": 4876,
+      "k>1|near_boundary": 128,
+      "k>1|feasible_region": 1326
+    },
+    "feasible_region_k_range": [
+      0.000100353140332,
+      9.99923984297629
+    ],
+    "feasible_region_log10_gamma_range": [
+      -2.986110887505239,
+      -0.35542916661445517
+    ]
+  },
+  "coverage": {
+    "cells": 120,
+    "cells_with_rows": 120,
+    "cells_with_lt_20_near_boundary_rows": 8,
+    "cells_with_0_near_boundary_rows": 0,
+    "near_boundary_train_rows": 12483
+  },
   "figures": [
     "conjecture_margin.png",
-    "region_B_gamma_k.png"
+    "region_B_gamma_k.png",
+    "band_width.png",
+    "failures_and_coverage.png"
   ],
   "python": "3.14.7",
   "versions": {
@@ -86,9 +130,9 @@
     "pandas": "3.0.5",
     "matplotlib": "3.11.1"
   },
-  "script_sha256": "d119f25acbc5e19be83b72d3274fac1498094ebbed71ba61d0a87b936b0c4bbf",
+  "script_sha256": "4a8e6181d9979c4d4c7c448bd3397588217ec7539b2f152b7790e8a94b2c85ee",
   "git": {
-    "commit": "7ded0706d19f3a5b0e64ba34958a2e7a2ed57cd0",
+    "commit": "352eba9ad5767f5b1b9dbf326b7e34542525c730",
     "dirty": true
   },
   "source_files": {

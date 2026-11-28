@@ -1,6 +1,22 @@
 # Labels against the analytical bounds (T14)
 
-Started 2026-11-28 in conda `debbirth`. This report covers the region classification, label contradictions and the test of the conjectured bound $\Psi > k^{-3}$ for $k > 1$. The band-width map and the remaining coverage checks of T14 are still open (see the end).
+Completed 2026-11-28 in conda `debbirth`, with the T17 exit-flag check of feasible labels. This report covers:
+
+- the region classification and label contradictions;
+- the test of the conjectured bound $\Psi > k^{-3}$ for $k > 1$;
+- the width of the undecided band;
+- where solver failures sit relative to the boundary;
+- training coverage near the boundary.
+
+**Summary.**
+
+- **Proven bounds.** No label contradicts them. The model-free rules decide 54% of rows.
+- **Conjecture.** No valid get_lb2 solution contradicts it, but it stays unproven.
+- **Failures labelled infeasible.** They depart from the mathematics in two corners, each with $\gamma < 0.1$:
+  - $k > 7$: 1,326 failures inside the observed feasible region;
+  - $k \le 1$: about 2,300–5,300 failures (estimated) are feasible according to a bracketed solve.
+- **Elsewhere,** failures sit where the points are infeasible anyway.
+- **Coverage.** Every $(\gamma, k)$ cell has training rows near the practical boundary.
 
 Labels are evidence about the get_lb2 practical target; they cannot prove the conjecture. It stays "Not established" in `docs/birth_equations.md`.
 
@@ -17,6 +33,9 @@ The [script](../experiments/audit_analytical_bounds.py) reads the three processe
 - The length-bracket check: [p6_consistency.csv](analytical_bounds_audit/p6_consistency.csv).
 - Per-cell statistics for $k > 1$: [conjecture_band_position.csv](analytical_bounds_audit/conjecture_band_position.csv).
 - The 343 flagged rows: [flagged_rows.csv](analytical_bounds_audit/flagged_rows.csv).
+- Failure neighbourhoods: [failure_neighbourhood_counts.csv](analytical_bounds_audit/failure_neighbourhood_counts.csv). The full per-row file stays in the run directory.
+- Boundary coverage per cell: [boundary_coverage.csv](analytical_bounds_audit/boundary_coverage.csv).
+- Bracketed decisions for a sample of $k \le 1$ failures: [band_failure_decisions.csv](analytical_bounds_audit/band_failure_decisions.csv). These come from [sample_band_failures.py](../experiments/sample_band_failures.py) followed by [bracketed_birth_check.m](../experiments/bracketed_birth_check.m).
 
 ## Definitions
 
@@ -206,8 +225,82 @@ Regenerating the data in today's environment, even with the fixed generator, wou
 
 **A bracketed search removes this dependence.** For all 53 rows, fzero bracketed by the (P6) interval, $\min(\nu_b^{1/3}, (k\nu_b)^{1/3}) < \lambda_b < \min(1, \max(\nu_b^{1/3}, (k\nu_b)^{1/3}))$ with default ODE options, recovers the stored $l_b$ to $10^{-9}$ relative, with exit flag 1, in about 0.01 s per row. This was a scratch check, not a committed script. The bracketed search is the basis of T16.
 
-## Remaining T14 work
+## Width of the undecided band
 
-- Map the band width over $(\gamma, k)$.
-- For $k < 1$, check where practical failures in the band (nonconvergence and the 299 timeouts) concentrate relative to the observed boundary.
-- Check corner coverage against the sparse cells found in T02.
+![Band width](analytical_bounds_audit/band_width.png)
+
+The proven bounds leave $\nu_b$ undecided between $L$ and $U = 1/k$. Here $L = 1$ for $k \le 1$, and $L = \lambda_{\mathrm{low}}^3$ for $k > 1$. The width $\log_{10}(U/L)$ follows from the bounds alone:
+
+- **$k \le 1$:** the width is $-\log_{10}k$ decades, independent of $\gamma$. That is 1 decade at $k = 0.1$ and 4 at $k = 10^{-4}$.
+- **$k > 1$:** the width is $-\log_{10}k - 3\log_{10}\lambda_{\mathrm{low}}$.
+  - It is small at large $\gamma$: 0.6 decades at $k = 2$ and 2.0 at $k = 10$, with $\gamma = 10^3$.
+  - It explodes at small $\gamma$, where $\lambda_{\mathrm{low}} \approx \gamma/(k-1)$: 8.7 decades at $k = 2$ and 10.9 at $k = 10$, with $\gamma = 10^{-3}$.
+  - There the boundary sits near $1/k$, at the top of the band (Figure above, $t \approx 1$). So the proven lower bound is very loose.
+- **$k = 1$:** the width is zero, since $\Psi = 1$.
+
+**For T15.** $F = L + (U - L)\,\sigma(G)$ is linear in $\sigma$ on the log scale. Where the band spans about 10 decades and the boundary sits within a few hundredths of a decade of $U$, $\sigma(G)$ must be about 0.995 or more, so $G \gtrsim 5$. That is within reach of a network, but it is in the sigmoid's flat tail, where a unit change in $G$ moves $F$ by less than 0.05 decades. Check gradients and GP fitness there, as T15 already notes.
+
+## Where solver failures sit
+
+Every row that get_lb2 failed on (nonconvergence, degenerate root, timeout) is labelled infeasible. For each failure, the audit takes its 10 nearest rows with a valid solution, in $(\log_{10}\gamma, \log_{10}k, \log_{10}\nu_b)$ measured in decades. It then groups the failure by the share of those neighbours labelled feasible:
+
+- **feasible region:** at least 0.8;
+- **near the boundary:** between 0.2 and 0.8;
+- **infeasible region:** at most 0.2.
+
+| Regime | Infeasible region | Near the boundary | Feasible region |
+| --- | ---: | ---: | ---: |
+| $k \le 1$ | 58,304 | 1,851 | 1,022 |
+| $k > 1$ | 4,876 | 128 | 1,326 |
+
+The 20 failures in region D with feasible neighbours are an artifact of the neighbourhood at the $1/k$ edge; region D is proven infeasible.
+
+![Failures for k ≤ 1 and boundary coverage](analytical_bounds_audit/failures_and_coverage.png)
+
+**$k > 1$.** The 1,326 feasible-region failures lie at $k > 5.4$ (almost all above 7) and $\gamma < 1$. This is the corner analysed above. The bracketed search recovered a feasible root for all 16 sampled points there.
+
+**$k \le 1$, $\gamma \ge 0.1$: failures are correct infeasible outcomes.**
+
+- The 20,523 band failures here are nearly all in the infeasible region.
+- A bracketed solve ([bracketed_birth_check.m](../experiments/bracketed_birth_check.m)) found no birth length with $\lambda_b \le 1$ for any of the 41 sampled points. They are growth-limited and infeasible: for $k \le 1$, $\Phi$ increases on $(0, 1]$ (Lemma 5), so no root up to 1 means $\nu_b > \Phi(1) = \Psi$.
+- Among infeasible band rows with $k \le 1$, the share reported as nonconvergence rises with $f$: 23% for $f \in (0.1, 0.3]$, 48%, 64%, 81%, then 94% for $f > 0.9$. Valid infeasible solutions have $l_b < 1$ throughout.
+- This fits get_lb2 rejecting any $l_b > 1$ (`info = 0`) when the growth-limited solution has $\lambda_b > 1/f$. It is inferred, not observed directly: those rows store no $l_b$.
+
+**$k \le 1$, $\gamma < 0.1$: many failures are feasible.** On the infeasible side of the band, almost no valid get_lb2 solution exists here, and failures and timeouts dominate. A bracketed solve on 25 sampled failures per neighbourhood group gave:
+
+| Neighbourhood ($k \le 1$, $\gamma < 0.1$) | Failures | Feasible in sample | Estimated feasible (95% interval) |
+| --- | ---: | ---: | ---: |
+| Feasible region | 1,022 | 25 / 25 | 880–1,022 |
+| Near the boundary | 1,745 | 16 / 25 | 750–1,430 |
+| Infeasible region | 5,773 | 7 / 25 | 700–2,800 |
+
+- **Size.** About 2,300 to 5,300 rows, or 1–3% of the data (central estimate 3,800), are labelled infeasible but are feasible by a converged bracketed solve.
+- **Where.** They lie at $\gamma < 0.1$ and $k$ from $10^{-4}$ to $0.1$, mostly below $\gamma = 10^{-1.5}$.
+- **Effect.** Here the practical boundary sits well below $\Psi$, and the neighbourhood method understates the gap: the neighbours themselves are biased towards the solvable side.
+- **Not a timeout policy effect.** These are not mainly timeouts (299 timeouts in total, all at $\gamma < 0.02$). They are root-search failures like those in the $k > 7$ corner. T17 found the same small-$k$, small-$g$ corner among the feasible labels the current environment no longer reproduces.
+
+## Coverage near the boundary
+
+The coverage check uses training rows. A row counts as near the practical boundary when its 10 nearest training rows contain both labels.
+
+- All 120 half-decade cells over $\log_{10}\gamma \in [-3, 3]$ and $\log_{10}k \in [-4, 1]$ contain such rows: 12,483 in total, with no empty cell.
+- The 8 cells with fewer than 20 sit in the top $\gamma$ column, $\log_{10}\gamma \in (2.5, 3]$, for $k \le 1$. That is the sampling edge: $\gamma$ reaches $10^3$ only when $g$ is near 100 and $f$ near 0.1. These cells hold about 150 training rows each, against about 1,600 elsewhere. T02's sparse bins are at the same $\gamma$ extremes.
+- The small-$\gamma$ corners are well covered by rows. Their limitation is the label quality just described, not sample count.
+
+No additional sampling is needed for coverage of the practical target. If $\gamma$ near $10^3$ matters for applications, a targeted top-up there is cheap (T11).
+
+## Consequences of the failure analysis
+
+- **Label policy (decision for the user).** Under the practical policy, solver failures stay negative. The two corners are:
+  - **$k > 7$, $\gamma < 0.1$:** at least 343 rows below $k^{-3}$, and 1,326 failures inside the observed feasible region;
+  - **$k \le 1$, $\gamma < 0.1$:** an estimated 2,300–5,300 rows.
+
+  Together they put several thousand mathematically feasible points into the negative class, concentrated in two corners. For a deployment where falsely rejecting a feasible point is costly, a model trained on these labels will learn to reject there. Three options:
+
+  1. Keep the labels and report regional recall for both corners (T08E diagnostics).
+  2. Relabel failures in the band with the bracketed solver. That is about 9,900 band failures in the two corners, at about 0.01 s each.
+  3. Regenerate the labels with a robust solver (T16).
+
+  Options 2 and 3 change the target from "get_lb2 succeeds" to mathematical feasibility, and must be recorded as a policy change.
+- **Boundary formulations.** In both corners the practical labels are not monotone in $\nu_b$. A boundary model cannot represent that and will put its boundary somewhere inside the failure region.
+- **T11 and T16.** A bracketed solver removes both corners and the dependence on the MATLAB/DEBtool version found in T17.

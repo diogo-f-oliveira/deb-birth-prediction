@@ -549,8 +549,14 @@ conda run -n debbirth python -m src.debbirth.train --model nn --formulation boun
 
 ### T14 - Audit labels and coverage against the analytical bounds
 
-- [ ] **IN PROGRESS** | Dependencies: T02 audit outputs, T07 bounds. Informs T15 and T08; does not require new simulations.
-- **Status (2026-11-28):** the region classification, contradiction counts and conjecture test are done. They are in `experiments/audit_analytical_bounds.py` and `docs/analytical_bounds_audit.md`. A MATLAB recheck on 16 of the region B failures found that they are get_lb2 root-search failures; a bracketed search finds a converged feasible root for every one. Remaining: the band-width map over `(gamma, k)`, where k < 1 failures concentrate, and corner coverage against T02.
+- [x] **DONE (2026-11-28)** | Dependencies: T02 audit outputs, T07 bounds. Informs T15 and T08; does not require new simulations.
+- **Result** (`docs/analytical_bounds_audit.md`):
+  - **Proven bounds:** no contradictions; they decide 54% of rows.
+  - **Conjecture:** not contradicted by any valid solution.
+  - **Band width:** up to about 11 decades for k > 1 at small gamma (this matters for T15).
+  - **Coverage:** every half-decade cell has training rows near the practical boundary. The thinnest cells are at gamma near 1e3.
+  - **Failures:** they are correct infeasible outcomes except in two corners, k > 7 with gamma < 0.1, and k <= 1 with gamma < 0.1. In those corners a bracketed solve finds that many are feasible: an estimated 2,300–5,300 rows at k <= 1, plus at least 343 below `k^-3` at k > 7.
+  - **Open decision:** whether to keep, relabel or regenerate the labels in those corners is the user's call.
 - For every split row, classify the position relative to the proven band:
   - **certainly infeasible:** `k nu_b >= 1`;
   - **certainly feasible:** `nu_b` below the lower bound, i.e. `nu_b < 1` for `k <= 1`, or `nu_b < lambda_low^3` for `k > 1`;
@@ -647,6 +653,13 @@ conda run -n debbirth python -m src.debbirth.train --model nn --formulation boun
 ## Progress and decisions
 
 - **2026-11-28:** Completed T08G: per-batch cosine/constant learning-rate schedule with warmup, floor and gradient clipping; defaults reproduce earlier training exactly. In a matched 60-epoch comparison cosine at 3e-3 was best for both formulations; normalized is still undertrained at 60 epochs. The epoch budget stays a T08 protocol decision rather than a search dimension.
+- **2026-11-28:** Completed T14.
+  - **Band width.** `audit_analytical_bounds.py` now adds the analytical band-width map. It is up to about 11 decades at k > 1, gamma = 1e-3.
+  - **Failure neighbourhoods.** Each failure is classified by its 10 nearest valid solutions. Failures are infeasible-side except in two corners, k > 7 and k <= 1, both with gamma < 0.1.
+    - At k <= 1, gamma >= 0.1, a bracketed solve (`bracketed_birth_check.m`, sample from `sample_band_failures.py`) confirmed all 41 sampled failures as growth-limited and infeasible.
+    - At k <= 1, gamma < 0.1, it found 48 of 75 sampled failures feasible, an estimated 2,300–5,300 rows overall.
+  - **Coverage.** No empty cells; 8 cells have fewer than 20 near-boundary rows, all at log10 gamma > 2.5.
+  - **Labels.** Unchanged; relabelling the corners is the user's decision.
 - **2026-11-28:** Completed T17. The user ran `check_feasible_exitflags.m` on all 84,544 feasible labels.
   - **Reproduced:** 84,491 rows, with exit flag 1.
   - **Not reproduced:** 53 rows with `k <= 0.036` and `g <= 0.026`. Today's MATLAB/DEBtool fails on them (flags -3/-5, a spurious root with `lb > 1`, or a timeout).
