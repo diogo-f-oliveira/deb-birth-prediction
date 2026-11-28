@@ -147,7 +147,7 @@ coordinate-aware plotting have not been refactored by this task.
 
 ## Executed validation
 
-Reproduce with `conda run -n debbirth python -m experiments.validate_nn_formulations`.
+Reproduce with `conda run -n debbirth python -m experiments.checks.nn_training`.
 The successful run is under
 [`results/runs/2026-09-08T16-27-53-838745_t05_nn_validation/`](../results/runs/2026-09-08T16-27-53-838745_t05_nn_validation/),
 with `summary.json`, source hashes/row identities, configs, weights, scalers,

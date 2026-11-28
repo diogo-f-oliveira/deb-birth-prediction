@@ -1,6 +1,6 @@
 """Small T05 engineering runs, not tuning or a test-set benchmark.
 
-Run from the repository root: conda run -n debbirth python -m experiments.validate_nn_formulations
+Run from the repository root: conda run -n debbirth python -m experiments.checks.nn_training
 Only supplied train/val CSVs are read. All outputs go to a distinct ignored run.
 """
 from dataclasses import asdict, replace
@@ -234,7 +234,7 @@ def main():
         original = archived["model"].predict_proba(archived["scaler"].transform(torch.tensor(physical, dtype=torch.float32))).numpy()
     np.testing.assert_array_equal(original, archived["predictor"].predict_proba(physical))
     np.testing.assert_allclose(original, [.99953759, .99282008, 1.53183e-8, .99719739], rtol=2e-6)
-    subprocess.run([sys.executable, "-m", "experiments.validate_nn_formulations", "--reload", str(outdir)], check=True)
+    subprocess.run([sys.executable, "-m", "experiments.checks.nn_training", "--reload", str(outdir)], check=True)
     assert hashes_before == {p: digest(REPO_ROOT / p) for p in hashes_before}
     summary = {"runs": runs, "checks": "finite losses/probabilities; exact reload; selected weights/metrics; single-pass evaluation; shuffled offsets; train-only scaling; monotonicity; strict ties; temperature; invariance; invalid/extreme inputs; gradients; historical inference",
                "preserved_hashes": hashes_before, "metadata": metadata, "fresh_process_reload": True}

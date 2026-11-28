@@ -57,7 +57,7 @@ This tiny model ignores gamma and gives `F(gamma, 1) = sqrt(2) - 1`, not the ana
 
 ## Validation (2026-10-02)
 
-`conda run -n debbirth python -m experiments.validate_gp_formulations` ran on CPU. It used 2,000 training and 500 validation rows sampled with seed 42 from the existing splits, with matched membership across runs and no test data. The runs used population 200, 8 generations and tournament size 20, with the remaining settings from the shipped configs. There were three saved runs: normalized with `x_b`, boundary with `x_b` and T = 1, and boundary without `x_b` and T = 0.7. Artifacts: `results/runs/2026-10-02T16-55-47-145588_t06_gp_validation/`.
+`conda run -n debbirth python -m experiments.validate_gp_formulations` (now `experiments.checks.gp_training`) ran on CPU. It used 2,000 training and 500 validation rows sampled with seed 42 from the existing splits, with matched membership across runs and no test data. The runs used population 200, 8 generations and tournament size 20, with the remaining settings from the shipped configs. There were three saved runs: normalized with `x_b`, boundary with `x_b` and T = 1, and boundary without `x_b` and T = 0.7. Artifacts: `results/runs/2026-10-02T16-55-47-145588_t06_gp_validation/`.
 
 Checks passed:
 

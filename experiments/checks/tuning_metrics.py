@@ -1,6 +1,6 @@
 """Direct checks of the T08E high-recall metrics and frozen threshold.
 
-    python -m experiments.validate_t08e [--search-dir results/tune/<gp search> --search-dir ...]
+    python -m experiments.checks.tuning_metrics [--search-dir results/tune/<gp search> --search-dir ...]
 
 Without arguments, checks the metric definitions on hand-computable and
 random examples. With search directories (from tiny tune_gp/tune_nn runs),

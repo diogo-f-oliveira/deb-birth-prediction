@@ -472,12 +472,15 @@ fig, ax = plot_critical_surface(surf)
 
 | Command | What it checks |
 | --- | --- |
-| `python -m experiments.validate_nn_formulations` | T05 NN training, checkpoints, reload, semantics |
-| `python -m experiments.validate_gp_formulations` | T06 GP training, fitness audit, alignment, reload, expressions |
-| `python -m experiments.validate_t06a` | T06A predictors, evaluation, plots for archived and saved models |
-| `python -m experiments.validate_t06bc` | T06B/C function set and unweighted losses |
+Reusable smoke checks live in `experiments/checks/`. Run them after changing the trainers, inference or metrics.
 
-All use sampled train/validation rows, never test data, and write to `results/runs/`. `validate_t06a` reads specific earlier run directories, so edit its paths if those runs are not present.
+| Command | What it checks |
+| --- | --- |
+| `python -m experiments.checks.nn_training` | NN training, checkpoints, fresh-process reload, decision semantics, archived NN inference |
+| `python -m experiments.checks.gp_training` | GP training, boundary fitness audit, alignment, reload, expressions, archived GP inference |
+| `python -m experiments.checks.tuning_metrics [--search-dir <search>]` | T08E metric definitions, frozen-threshold coverage; with search directories, saved operating points |
+
+The training checks use sampled train/validation rows, never test data, and write to `results/runs/`. The one-off T06A/T06B/T06C scripts were removed on 2026-11-28; their results are recorded in `TASKS.md`.
 
 ## 11. Not available yet
 

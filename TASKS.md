@@ -399,7 +399,7 @@ conda run -n debbirth python -m src.debbirth.train --model nn --formulation boun
   - **Run outputs.** Both trainers save `metrics/operating_point.json`: `tau_r`, the frozen threshold (`tau`, `k`, bound, validation TPR/TNR) and per-cell recall at both thresholds (k < 1 / k >= 1 by log-gamma quartile, minimum 200 positives). The progress table prints `pAUC`.
   - **Tuning.** `run_search` defaults to `pauc_recall`. `trials.csv`/`best.json` add D, E, worst-cell recall and the frozen threshold; the tune scripts accept `--metric`.
   - Regional promotion to a selection constraint was not needed yet and is not implemented.
-- **Checks** (`experiments/validate_t08e.py`, in `debbirth`):
+- **Checks** (`experiments/validate_t08e.py`, now `experiments/checks/tuning_metrics.py`, in `debbirth`):
   - **Definitions.**
     - Hand example: D = 0.5, E = 0.25, tau = 2, TPR = 0.8.
     - 30 random cases (10 with ties) match brute-force D/E; they are unchanged by a 2.5x score rescaling (post-hoc temperature), and only tau scales.
@@ -515,6 +515,7 @@ conda run -n debbirth python -m src.debbirth.train --model nn --formulation boun
 
 ## Progress and decisions
 
+- **2026-11-28:** Reorganized validation scripts at the user's request. The reusable smoke checks moved to `experiments/checks/` (`gp_training`, `nn_training`, `tuning_metrics`); all three pass there. `gp_training` gained the archived-GP inference check from `validate_t06a`. Removed the one-off `validate_t06a.py`, which depended on git-ignored run directories and no longer ran, and `validate_t06bc.py`. Earlier entries keep the old script names.
 - **2026-11-28:** Discussed T08C with the user and recorded the findings in the task; no decision or code yet. Added T08F (GP population diversity measure) at the user's request. The user wants no ephemeral constants in GP; the shipped configs already use `const_range=None` with fixed named constants. GP algorithmic improvements, including a possible move to DEAP, are tracked as a Notion task.
 - **2026-11-28:** Completed T08E: high-recall D/E metrics, frozen order-statistic thresholds and regional recall in `evaluate/operating_point.py`. Every run saves `metrics/operating_point.json`, and the tuner defaults to `pauc_recall`. Tiny GP/NN searches and direct definition checks passed. A tiny GP already showed a worst cell recall of 0.953 against a global 0.990.
 - **2026-11-28:** Decided the tuning objective with the user. The models will be deployed in calibration and as an NN feasibility loss, so the objective must make false rejections rare, be reliable across the LHS domain, and not depend on prevalence; paper comparability is irrelevant. Recorded specificity at fixed recall (D), high-recall partial AUROC (E), an order-statistic rule for the frozen threshold, and regional diagnostics in `docs/tuning_metrics.md`. Added T08E to implement them. Planning and documentation only.

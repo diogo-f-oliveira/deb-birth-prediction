@@ -1,6 +1,6 @@
 """Small T06 engineering runs for normalized and boundary GP; not tuning or a benchmark.
 
-Run from the repository root: conda run -n debbirth python -m experiments.validate_gp_formulations
+Run from the repository root: conda run -n debbirth python -m experiments.checks.gp_training
 Only sampled train/val subsets are read; no test data. Outputs go to a distinct ignored run.
 """
 from dataclasses import asdict, replace
@@ -142,6 +142,19 @@ def reload_check(directory):
     print("Fresh-process GP reload checks passed.")
 
 
+def archived_gp_check():
+    """The archived paper GP still loads and predicts as recorded; predictor and gplearn agree exactly."""
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # known historical-config warning
+        archived = load_gp_run(REPO_ROOT / "results/models/DEBBirthGP")
+    physical = np.array([[1, .3, .1, 1], [1, 1, .5, 1], [1, 1, 2, 1], [.1, 3, .01, .8]])  # (g, k, v_Hb, f)
+    p = archived["predictor"].predict_proba(physical)
+    np.testing.assert_array_equal(p, archived["model"].predict_proba(physical)[:, 1])
+    np.testing.assert_allclose(p, [9.92899161e-01, 7.19305769e-01, 3.58491963e-07, 8.61670906e-01], rtol=1e-8)
+    return True
+
+
 def main():
     started = time.time()
     source_paths = [REPO_ROOT / f"data/processed/{name}.csv" for name in ("train", "val")]
@@ -202,11 +215,13 @@ def main():
                                                           compute_sample_weight("balanced", train.labels))
     summary["serial_parallel_identical"] = True
 
+    summary["archived_gp_inference"] = archived_gp_check()
+
     assert {str(p.relative_to(REPO_ROOT)): digest(p) for p in preserved} == hashes_before
     summary["preserved_files_unchanged"] = len(hashes_before)
     summary["seconds"] = round(time.time() - started, 1)
     (run_dir / "summary.json").write_text(json.dumps(summary, indent=2, default=str) + "\n", encoding="utf-8")
-    subprocess.run([sys.executable, "-m", "experiments.validate_gp_formulations", "--reload", str(run_dir)],
+    subprocess.run([sys.executable, "-m", "experiments.checks.gp_training", "--reload", str(run_dir)],
                    cwd=REPO_ROOT, check=True)
     for name, entry in summary["runs"].items():
         print(f"== {name}: {entry['path']}\n{json.dumps(entry['val_metrics'])}\n{entry['expression']}")
