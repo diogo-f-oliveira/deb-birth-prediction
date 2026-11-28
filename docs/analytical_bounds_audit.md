@@ -170,8 +170,39 @@ The decisive region is large $\gamma$. There the boundary is within a few hundre
   - Recommendation: keep the proven bound as the default. Treat $-3\log k$ as an ablation, and report its effect on regional recall in that corner.
 - **Boundary formulations in the corner.** The practical labels at $k > 7$, $\gamma < 0.1$ are not monotone in $\nu_b$. Any boundary model, which is monotone in $\nu_b$ by construction, will misclassify part of this corner. The full-parameter and normalized formulations have no such constraint. Expect this to show up in the T08E regional recall diagnostics.
 - **Label policy.** No change. Degenerate roots join timeouts and nonconvergence as practical failures with negative labels. Use `solved_valid` rather than `success` when solver solutions matter. A degenerate root is not a valid solution, and labels from it say nothing about the mathematics.
-- **Generator (T11).** Future data should check fzero's exit flag (`info > 0`) and the (P6) bracket on $l_b$. A bracketed search would avoid the pole entirely. Any regeneration or retry must record the new solver policy, because it changes the practical target.
+- **Generator.** Fixed in T17 (see below): it now requires `info > 0` and the (P6) bracket on $l_b$. A bracketed search, which would avoid the pole entirely, is part of T16. Any regeneration must record the solver policy and versions.
 - **Sampling (T11).** The generator's $k > 1$ lower edge $f^3/k^3$, widened by one decade, brackets the observed boundary in every cell. At large $\gamma$, where the boundary sits next to that edge, the extra decade supplies the feasible side. No change is needed for model training. Testing the conjecture directly would need dense sampling around $t = 0$ at large $\gamma$, and a solver that does not fail in the corner.
+
+## Exit flags of the feasible labels (T17)
+
+Completed 2026-11-28. The generator accepted any nonzero get_lb2 `info`, which is fzero's exit flag. A failed fzero run that stopped inside $(0, f)$ and happened to satisfy both birth conditions would therefore have produced a false feasible label. The (P6) bracket alone cannot rule this out.
+
+**Run.**
+
+1. [check_feasible_exitflags.m](../experiments/check_feasible_exitflags.m) reran the get_lb2 algorithm on all 84,544 feasible-labelled split rows. It used [get_lb2_diag.m](../experiments/get_lb2_diag.m) with default ODE options and the generator's six-second budget, in MATLAB R2025a with DEBtool_M `dab109ba`.
+2. [analyze_feasible_exitflags.py](../experiments/analyze_feasible_exitflags.py) summarized the rerun ([summary](analytical_bounds_audit/t17_summary.json)).
+3. [verify_stored_lb.m](../experiments/verify_stored_lb.m) checked the stored lengths of the rows that did not reproduce ([rows](analytical_bounds_audit/t17_not_reproduced.csv), [verification](analytical_bounds_audit/t17_verify_stored_lb.csv)).
+
+**Results.**
+
+| Outcome | Rows |
+| --- | ---: |
+| Reproduced: exit flag 1, feasible, inside (P6), $l_b$ within $10^{-6}$ relative (max $3.6\times10^{-8}$) | 84,491 |
+| Not reproduced in today's environment: 4 with flag −3, 7 with flag −5, 39 converging to a spurious root with $l_b > 1$ (rejected as `info = 0`), 3 timeouts | 53 |
+
+For all 53 non-reproduced rows, the stored $l_b$ is a genuine root of get_lb2's shooting equation:
+
+- the residual at the stored value is $10^{-14}$ to $10^{-11}$;
+- it changes sign within $\pm10^{-4}$ relative;
+- fzero bracketed there returns the stored value to $1.4\times10^{-9}$.
+
+Their labels therefore come from valid solutions.
+
+**Conclusion.** No feasible label in the dataset comes from a failed fzero run, so nothing needs relabelling. The exit-flag bug affected only infeasible labels, which are negative under the practical policy anyway.
+
+**Reproducibility.** The 53 rows sit at small $k$ ($1.1\times10^{-4}$ to $0.036$) and small $g$ (0.001 to 0.026). Most have $v_H^b > 1$, so fzero starts at $l_b = (v_H^b)^{1/3} > 1$. The original run solved them; today's MATLAB and DEBtool do not.
+
+Regenerating the data in today's environment, even with the fixed generator, would label these points infeasible. 3,720 similar rows did reproduce, so this is not a deterministic rule. The practical target therefore depends on the environment in this corner. The dataset's original versions were not recorded. T16's bracketed solver would remove this dependence.
 
 ## Remaining T14 work
 

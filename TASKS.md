@@ -19,7 +19,7 @@ Develop normalized and critical-boundary birth-feasibility models for both GP an
 
 **Current task:** None. T01-T07, T06A, T06B, T06C, T08A, T08B, T08D, T08E, T08G and T08H are complete (T08D.1 plot pending, lower priority).
 
-**Next action:** T06D before relying on simplified GP exports; T14 audit and T15 bounded boundary variant before finalizing T08; T17 (exit-flag check of feasible labels) and T08 before T09. Follow the active user request. JSON-based tuning (T08B) is available; T08 fixes the final search spaces and budgets.
+**Next action:** T06D before relying on simplified GP exports; T14 audit and T15 bounded boundary variant before finalizing T08; T08 before T09 (T17 found no false feasible labels). Follow the active user request. JSON-based tuning (T08B) is available; T08 fixes the final search spaces and budgets.
 
 ## Model comparison
 
@@ -606,7 +606,12 @@ conda run -n debbirth python -m src.debbirth.train --model nn --formulation boun
 
 ### T17 - Check get_lb2 exit flags on feasible labels and fix the generator
 
-- [ ] **IN PROGRESS (priority: before T09)** | Dependencies: T14 MATLAB recheck. Small; independent of T16.
+- [x] **DONE (2026-11-28)** | Dependencies: T14 MATLAB recheck. Small; independent of T16.
+- **Result:** there are no false feasible labels, and no relabelling is needed.
+  - 84,491 of the 84,544 feasible labels reproduced with exit flag 1.
+  - The other 53 (small k and g) failed in today's environment. For each of them, the stored `lb` was verified as a genuine root by a residual sign change within ±1e-4, matching to 1e-9.
+  - This shows the practical target depends on the environment in that corner (see T16).
+  - Details are in `docs/analytical_bounds_audit.md`.
 - **Status (2026-11-28):**
   - **Generator fixed.** It accepts `lb` only if `info > 0` and, for `lb < f`, `lb` lies inside the (P6) bracket (relative tolerance 1e-2). Failures are recorded as `lb_solver_failure` or `lb_outside_p6_bracket`, with new `lb_exitflag` and `lb_in_p6_bracket` columns. Timeouts and execution errors now store NaN instead of 0.
   - **Check script ready.** `experiments/check_feasible_exitflags.m` is resumable, runs per-row timeouts on a parallel pool, and calls the shared `experiments/get_lb2_diag.m`. The user runs it; results go to `results/runs/t17_feasible_exitflags/exitflags.csv`. A 60-row smoke run reproduced the stored `lb` to about 1e-12 with exit flag 1.
@@ -628,6 +633,11 @@ conda run -n debbirth python -m src.debbirth.train --model nn --formulation boun
 ## Progress and decisions
 
 - **2026-11-28:** Completed T08G: per-batch cosine/constant learning-rate schedule with warmup, floor and gradient clipping; defaults reproduce earlier training exactly. In a matched 60-epoch comparison cosine at 3e-3 was best for both formulations; normalized is still undertrained at 60 epochs. The epoch budget stays a T08 protocol decision rather than a search dimension.
+- **2026-11-28:** Completed T17. The user ran `check_feasible_exitflags.m` on all 84,544 feasible labels.
+  - **Reproduced:** 84,491 rows, with exit flag 1.
+  - **Not reproduced:** 53 rows with `k <= 0.036` and `g <= 0.026`. Today's MATLAB/DEBtool fails on them (flags -3/-5, a spurious root with `lb > 1`, or a timeout).
+  - **Verification:** `verify_stored_lb.m` confirmed every stored `lb` of those 53 as a genuine root.
+  - **Outcome:** no false feasible labels, and no relabelling. Regenerating in today's environment would turn those 53 negative, so the dataset's practical target is not fully reproducible without the original versions.
 - **2026-11-28:** Started T17.
   - **Generator.** `parallel_gen_birth_pred_lhs_bound_v_Hb.m` now accepts a length at birth only with a positive fzero exit flag and inside the (P6) bracket. It records the exit flag and bracket check in their own columns, and explicit failure types, and stores NaN instead of 0 for unsolved timeouts. A direct test on a degenerate root, a nonconvergence row, valid feasible rows, a growth-limited row and `k = 1` gave the expected outcomes. The generator itself has not been rerun, and the supplied data are unchanged.
   - **Check script.** `experiments/check_feasible_exitflags.m` reruns get_lb2 on the 84,544 feasible labels; a smoke test passed. The user will run the full check.
