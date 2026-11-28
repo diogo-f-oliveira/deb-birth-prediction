@@ -33,7 +33,13 @@ Develop normalized and critical-boundary birth-feasibility models for both GP an
 
 Use `gamma = g/f`, `nu_b = v_Hb/f^3`, and boundary probability `sigmoid((F - log(nu_b))/T)`, with `T > 0`. The four new models are the priority. Historical artifacts provide context; claims about the effect of formulation require comparable data, preprocessing, and training/tuning budgets, or an explicit explanation of the differences.
 
-The target is practical feasibility: retain negative labels for get_lb2 timeouts/nonconvergence within the solver budget. Recovering theoretical feasibility with another solver is not required for this application. Diagnostics remain useful, but alternative-solver relabeling is outside the current plan. Exact DEB invariance constrains the model construction; it does not guarantee exact reproduction of numerical failure patterns. Use the current generated distribution for the main comparison and reserve AmP-specific evaluation for T12.
+The target follows the label policy in `AGENTS.md` (2026-11-28):
+
+- Where feasibility can be decided, by the proven bounds or a verified converged solve from any solver, the label is the mathematical answer.
+- Points no method decides are labelled infeasible, with an explicit status.
+- T16A produces that label set for the existing rows as `reached_birth`, and moves get_lb2's labels unchanged into `reached_birth_get_lb2_controlo26` for CONTROLO'26. Until then, `reached_birth` holds get_lb2's practical labels.
+
+Exact DEB invariance constrains the model construction; it does not guarantee exact reproduction of numerical failure patterns. Use the current generated distribution for the main comparison and reserve AmP-specific evaluation for T12.
 
 ## Ordered backlog
 
@@ -622,14 +628,16 @@ Split on 2026-11-28 at the user's request. T16A produces the solver and the new 
 - **One run on all rows both relabels and validates:**
   - **Agreement.** Where get_lb2 gave a valid solution (`solved_valid`), the new `lb` and label must match the stored ones. Report disagreements.
   - **Failures.** Report how the old failure classes (nonconvergence, degenerate root, timeout) resolve, by region and `(gamma, k)`, including both corners found in T14.
+  - **Spurious growth-limited rows.** Also report how the 1,412 rows "solved" at or beyond the finite-egg limit `lambda_max` resolve (845 in the band; T14 follow-up). The old `solved_valid` class with `lambda_b >= 1` is not verified, so agreement checks apply only to `lambda_b < 1` rows.
   - **Proven bounds.** Labels must agree with them everywhere.
   - **Runtime.** Report it, including the worst cases.
 - **Extra check near the boundary.** Re-solve a subset close to the new boundary (smallest margin between the root and the viability condition) with tighter ODE tolerances. Report label flips; they measure how far the ODE tolerance limits label accuracy.
 - **Outputs.**
-  - Write the new labels as new columns (for example `reached_birth_math`, `birth_status`), keeping `reached_birth` unchanged for the CONTROLO'26 reproduction and comparison.
-  - Do not overwrite the processed CSVs without the user's approval. Prefer a separate labels file keyed by split and row, read by the loader through an explicit option.
+  - **Column layout (user decision, 2026-11-28).** `reached_birth` becomes the feasibility label under the `AGENTS.md` policy. The current get_lb2 labels move to a new column, `reached_birth_get_lb2_controlo26`, unchanged. Add a `birth_status` column (decided feasible, decided infeasible, undecided) and the solver diagnostics.
+  - **Files.** Write the columns into the processed split CSVs and `deb_reach_birth.csv`, keeping rows and splits identical, and leave the raw CSVs untouched. Record the label-set version and source hashes. The preprocessing notebook regenerates `reached_birth` from raw get_lb2 output, so it must not be rerun without updating it.
+  - **Loader.** It selects the target column explicitly, defaulting to `reached_birth`. CONTROLO'26 reproductions and archived-model evaluations must request `reached_birth_get_lb2_controlo26`. Check the notebooks and scripts that compare against the paper.
 - **Policy.** Training on the new labels changes the target from "get_lb2 succeeds within its budget" to mathematical feasibility.
-  - Update the scientific contract in `AGENTS.md` and `docs/formulations_and_data.md` once the user approves.
+  - The user approved the policy on 2026-11-28 and it is in `AGENTS.md`: decided points get their mathematical label, from whichever method decides them; undecided points stay infeasible, with an explicit status. Update `docs/formulations_and_data.md` when the new label set and loader option exist.
   - Rerun T08 tuning results on the new labels before T09.
   - Rerun the T14 coverage check on the new labels.
 - **Done when:** the new labels exist with their diagnostics, a validation report in `docs/` covers agreement, how the failures resolve, near-boundary tolerance sensitivity and runtime, and the loader can select the label set.
@@ -642,7 +650,7 @@ Split on 2026-11-28 at the user's request. T16A produces the solver and the new 
   - **Optional.** A direct `Psi(gamma, k)`: `Phi(1)` for k <= 1, `Phi(lambda_R)` for k > 1. This needs care with quadrature accuracy; an earlier scratch estimate was wrong for that reason.
   - **Validation.** Also compare against get_lb on the `*_get_lb*.csv` grid files, and document the get_lb band.
   - **Upstream.** Read DEBtool's contribution conventions. Open an issue describing the get_lb2 exit-flag passthrough and the pole at `lb = 0`, with a minimal example, then a PR. Opening either is an outward action and needs the user's explicit go-ahead.
-  - **Our generator.** It already checks `info > 0` and the (P6) bracket (T17); switch it to the new solver for any future data (T11).
+  - **Our generator.** It already checks `info > 0` and the (P6) bracket for `lambda_b < 1` (T17). It still accepts unverified roots with `lambda_b >= 1`, including spurious ones at `lambda_max`, so switch it to the new solver for any future data (T11).
 - **Done when:** the functions exist on a DEBtool branch with DEBtool-style help text, and the issue and PR are opened with the user's approval, with their links recorded here.
 
 ### T17 - Check get_lb2 exit flags on feasible labels and fix the generator
@@ -674,6 +682,12 @@ Split on 2026-11-28 at the user's request. T16A produces the solver and the new 
 ## Progress and decisions
 
 - **2026-11-28:** Completed T08G: per-batch cosine/constant learning-rate schedule with warmup, floor and gradient clipping; defaults reproduce earlier training exactly. In a matched 60-epoch comparison cosine at 3e-3 was best for both formulations; normalized is still undertrained at 60 epochs. The epoch budget stays a T08 protocol decision rather than a search dimension.
+- **2026-11-28:** Label columns and get_lb2 failure modes.
+  - **Columns (user decision).** `reached_birth` will hold the feasibility label under the new policy; the get_lb2 labels move to `reached_birth_get_lb2_controlo26` (T16A). The `AGENTS.md` policy also now defines verified infeasibility as no sign change on the (P6) bracket.
+  - **Failure modes from the equations doc.** Both corners are numerical, because the feasible set in `nu_b` is `(0, Psi)` (Theorems 1 and 2).
+    - The pole at `lb = 0` explains the k > 7 corner.
+    - The finite-egg limit `lambda_max(gamma)` (Lemma 1; about 4 at small gamma) explains the k <= 1, small-gamma corner. get_lb2's start `nu_b^(1/3) > 1` walks into that singularity; an fzero trace on 33 failures confirmed it.
+    - 1,412 "solved" growth-limited rows sit at or beyond `lambda_max` and are not solutions.
 - **2026-11-28:** Split T16 at the user's request. T16A (bracketed solver, validation and relabelling of the existing rows) is a priority before T09; T16B (DEBtool issue and PR) comes later. One full run of the bracketed solver both relabels and validates against the converged get_lb2 rows.
 - **2026-11-28:** Completed T14.
   - **Band width.** `audit_analytical_bounds.py` now adds the analytical band-width map. It is up to about 11 decades at k > 1, gamma = 1e-3.

@@ -20,7 +20,20 @@ Write math in Markdown files with `$...$` for inline math and `$$...$$` for disp
 ## Scientific contract
 
 - The target is `reached_birth`: `1` / `True` means feasible according to the recorded labels. `success`, timeouts, execution errors, and solver convergence are diagnostics, not interchangeable targets.
-- The intended application is practical feasibility screening: the user explicitly treats get_lb2 timeouts/nonconvergence within the configured budget as infeasible. Retain these negative labels; do not launch alternative-solver retries or relabeling to recover mathematically feasible points by default. Preserve diagnostics to explain outcomes. Exact scaling and the critical surface describe the DEB equations, whereas a numerical solver's failure pattern need not obey those identities exactly.
+- **Label policy (user decision, 2026-11-28).** The surrogate reproduces a birth-feasibility check, and the check's purpose is feasibility at birth. The check is any method that decides it, not get_lb2 specifically.
+  - **Decided points.** Where feasibility can be decided, the label is the mathematical answer, from whichever method provides it. Two methods qualify:
+    - the proven bounds;
+    - a converged solution that passes verification: positive fzero exit flag, root inside the (P6) bracket, small residual, and the birth rule applied to that root;
+    - for infeasibility by growth: no sign change of the residual on the (P6) bracket up to $\lambda_b = 1$.
+
+    A returned length with $\lambda_b \ge 1$ does not decide anything by itself. get_lb2 can stop at the singularity at the finite-egg limit $\lambda_{\max}$ (Lemma 1) or at the pole at $l_b = 0$.
+  - **Undecided points.** Points that no available method decides (solver failures, timeouts) are labelled infeasible, as the check's practical outcome. Record them with an explicit status so they can be reported or excluded.
+  - **Corrections.** When a label is shown wrong in either direction, by proof or by verified solve, correct it, and record the label-set version.
+  - **Columns.** `reached_birth` is the feasibility label under this policy. The get_lb2 labels used for CONTROLO'26 move to their own column, `reached_birth_get_lb2_controlo26`, and are never changed. Paper reproductions and archived-model evaluations must select that column explicitly.
+  - **Provenance.** A verified numerical solve is evidence, not proof. Record the solver, versions, ODE tolerances and verification criteria with each label set.
+  - **Current state.** Until T16A delivers the new label set, `reached_birth` in the processed CSVs still holds get_lb2's practical labels, and the historical column does not exist yet. T14 found two corners where many of its failures are feasible: `gamma < 0.1` with `k > 7`, and `gamma < 0.1` with `k <= 1`.
+  - **Scope of rechecks.** Rechecking failures with a better solver is in scope, but it produces a new label set rather than editing the old one. Preserve diagnostics to explain outcomes.
+  - **Mathematics versus failure patterns.** Exact scaling and the critical surface describe the DEB equations; a numerical solver's failure pattern need not obey them.
 - Archived model inputs are ordered `(g, k, v_Hb, f)`, regardless of the order used in prose or equations. Preserve that contract when loading historical artifacts.
 - Work on finite positive `g`, `k`, `f`, and `v_Hb` for the logarithmic formulations. Handle invalid inputs explicitly; do not silently clip physical parameters into the domain. Do not assume `k <= 1`.
 - `v_Hb` denotes the original scaled maturity at birth, not its food-normalized counterpart. Use explicit names for transformed quantities and document feature order.
@@ -84,7 +97,7 @@ T06C makes classifier losses unweighted by default for GP (`class_weights=None`)
 
 - Preserve supplied raw data, splits, and archived models unless changing them is part of the requested work. The preprocessing notebook overwrites processed CSVs, including splits; do not execute it as a setup check.
 - The current preprocessing source is `data/raw/sample4D_lhs_N_200000_g_1em3_1e2_k_m4_1_f_0p1_1_ddec_1_getlb2.csv`. The documented split is stratified 80/10/10 with seed 42, after filtering nonpositive execution times and missing/nonfinite inputs.
-- Solver failures and six-second timeouts are intentionally treated as infeasible for the practical screening target, not as a default label-cleaning backlog. Keep that policy, diagnostics, and solver budget explicit. Do not claim the operational failure boundary is mathematically identical to the DEB critical surface.
+- Solver failures and timeouts are labelled infeasible only while no available method decides them (see the label policy above). Keep diagnostics, the solver budget and the label-set version explicit. Do not claim a solver's failure boundary is the DEB critical surface.
 - Keep `get_lb` and `get_lb2` dataset provenance distinct. MATLAB regeneration requires external DEBtool routines, relevant toolboxes, and AmP data where applicable. Record solver version, settings, timeout, sampling ranges, seed, and label policy for new data.
 - Use matching split membership and training subsets across formulations. Fit scalers and training weights on training data only; tune hyperparameters, temperature, and operating thresholds on validation data; reserve test data for final evaluation.
 - Check whether normalization or augmentation creates equivalent observations across splits. For species generalization, account for related perturbations from the same species when defining splits.

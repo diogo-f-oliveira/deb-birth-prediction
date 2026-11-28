@@ -297,6 +297,28 @@ The 20 failures in region D with feasible neighbours are an artifact of the neig
 - **Effect.** Here the practical boundary sits well below $\Psi$, and the neighbourhood method understates the gap: the neighbours themselves are biased towards the solvable side.
 - **Not a timeout policy effect.** These are not mainly timeouts (299 timeouts in total, all at $\gamma < 0.02$). They are root-search failures like those in the $k > 7$ corner. T17 found the same small-$k$, small-$g$ corner among the feasible labels the current environment no longer reproduces.
 
+## Two numerical failure modes from the equations
+
+For every $(\gamma, k)$ the feasible set is the interval $(0, \Psi)$ (Theorems 1 and 2, both directions proved). So feasibility can only switch once as $\nu_b$ grows. The non-monotone labels in both corners cannot be mathematical; they are numerical.
+
+`docs/birth_equations.md` predicts two places where get_lb2's shooting residual is singular. get_lb2's unbracketed fzero, which starts at $\lambda_0 = \nu_b^{1/3}$, finds both:
+
+1. **The pole at $\lambda_b = 0$.** The residual contains $-x_b g v_H^b / l_b^3$. This produces the degenerate roots (exit flag −5 at $l_b \approx 10^{-15}$) that dominate the $k > 7$ corner.
+2. **The finite-egg limit $\lambda_{\max}(\gamma)$.** By Lemma 1, eggs exist only for $\lambda_b < \lambda_{\max} = [(1+\gamma)^{1/3} I_\infty]^{-1}$. At $\lambda_{\max}$ the initial reserve becomes infinite and the trajectory of Eq. (18) breaks down.
+   - The limit is about 4.0 for $\gamma \le 0.01$, 4.2 at $\gamma = 0.1$, 5.5 at $\gamma = 1$, 15 at $\gamma = 10$ and 72 at $\gamma = 100$.
+   - For every band point with $k \le 1$, the start $\lambda_0 = \nu_b^{1/3}$ exceeds 1, so the search begins outside the region the theory covers.
+   - I traced fzero (a scratch check) on 33 sampled $k \le 1$, $\gamma < 0.1$ failures from the feasible and near-boundary groups. In 31 of them, the search ended at the singularity: it walked from $\lambda_0 \approx 2.5$–$4$ to $\lambda \approx 4.0$–$4.5$, or stayed beyond $\lambda_{\max}$ when it started there (up to $\lambda_0 = 13$). There it stopped with flag −5, returned NaN (flag −3), or reported convergence (flag 1) at a spurious root. In the other 2, today's environment found the genuine root below 1.
+   - **This explains why the $k \le 1$ corner sits at small $\gamma$.** Only there is $\lambda_{\max}$ close enough to the start for the search to reach it.
+   - Starting beyond $\lambda_{\max}$ predicts failure on its own: 9,586 of 10,150 such band rows with $k \le 1$ fail (94%).
+
+**Spurious "growth-limited" solutions.** Because fzero can report convergence at the singularity, some rows recorded as solved are not solutions. 1,412 solved rows (all $k \le 1$: $k \le 0.16$, $0.004 < \gamma < 3.7$) have $\lambda_b$ at or beyond $\lambda_{\max}$, where no egg exists: 845 in the band and 567 in region D.
+
+- In region D the infeasible label is still correct.
+- In the band, these rows are undecided, not verified infeasible. A length above 1 that was not checked against (P6) does not prove that no birth length up to 1 exists.
+- The T17 generator fix checks (P6) only for $\lambda_b < 1$, so it still accepts these.
+
+**Both failure modes lie outside the (P6) bracket.** The bracket stays inside $(0, 1) \subset (0, \lambda_{\max})$, since $\lambda_{\max} > 1$ (P1). So a bracketed solver avoids both singularities by construction. It decides infeasibility as "no sign change on the bracket", not by trusting a root above 1.
+
 ## Coverage near the boundary
 
 The coverage check uses training rows. A row counts as near the practical boundary when its 10 nearest training rows contain both labels.
