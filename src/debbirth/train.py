@@ -138,7 +138,8 @@ def write_invocation(outdir, args, argv, config_path, overrides):
 def print_summary(args, output):
     m = output["val_metrics"]
     print(f"\nRun directory: {output['outdir'] or 'not saved (--no-save)'}")
-    print(f"Validation ({args.model}, {args.formulation}): f1_macro={m.f1_macro:.4f} mcc={m.mcc:.4f} "
+    print(f"Validation ({args.model}, {args.formulation}): "
+          f"pAUC={m.pauc_recall:.4f} f1_macro={m.f1_macro:.4f} mcc={m.mcc:.4f} "
           f"recall_pos={m.recall_pos:.4f} recall_neg={m.recall_neg:.4f} log_loss={m.log_loss:.4f}")
     print(f"  fp (infeasible accepted)={m.fp}  fn (feasible rejected)={m.fn}  tp={m.tp}  tn={m.tn}")
     if args.model == "gp":
