@@ -203,6 +203,7 @@ Exact DEB invariance constrains the model construction; it does not guarantee ex
     - Theorem 2: the case k > 1 in full (sufficiency, the tangential equality case, and necessity via Lemma C).
     - Lemma C: uniqueness is required, and it is proved. For k >= 1, `D/(lambda_b^2 (2 gamma + 3 lambda_b))` strictly decreases wherever the maturation rate at birth D is nonnegative (P10). So `lambda_R` is the unique zero of D and the viable eggs are exactly `(0, lambda_R)`. The proof uses the variational equation across trajectories (P11)-(P13), with a weight that makes both forcing terms positive.
     - Corollary 3: `k v_Hb < f^3` is necessary; `1 < Psi < 1/k` for k < 1 and `lambda_low^3 < Psi < 1/k` for k > 1, so `sign(log Psi) = sign(1-k)`.
+  - **Follow-up (2026-11-29):** Theorem 3 proves `Psi > k^-3` for every gamma when k > 1. It uses Lemmas 7-9, Propositions 5-8 and equations (P18)-(P26). Two steps are finite computer-assisted verifications whose errors all have known directions: `experiments/checks/psi_k3_bound.py` (Proposition 7) and `experiments/checks/psi_k3_cells.py` (Proposition 8). Proposition 6 also proves `Psi > R(lambda_plus)/k` for `gamma < 2/3`.
   - **Checks:** the algebraic identities behind Lemma C (Ṡ, P, (P12), `mP - P_lambda`, E) were confirmed with SymPy in scratch. Throwaway numerical quadratures, approved by the user and not retained, guided the search and catch sign errors only. They are not part of the proof.
 
 ### T08 - Finalize the experiment and temperature protocol
@@ -588,6 +589,7 @@ conda run -n debbirth python -m src.debbirth.train --model nn --formulation boun
 - **Idea:** build the proven bounds (P15) in `docs/birth_equations.md` into the boundary model. Learn an unrestricted `G(gamma, k[, x_b])` and set `F = L + (U - L) * sigmoid(G)`, with:
   - `U = -log k`;
   - `L = 0` for `k <= 1` and `L = 3 log(x_b / (k - 1 + x_b))` for `k > 1`.
+  - Since 2026-11-29, a tighter proven `L` is available for `k > 1`: `max(3 log lambda_low, -3 log k)`, plus `log R(lambda_plus) - log k` inside the max when `gamma < 2/3` (Theorem 3, Proposition 6). `-3 log k` is no longer only an ablation. Which `L` to use is a T15 design choice.
 
   This enforces `F(gamma, 1) = 0`, `sign(F) = sign(1 - k)` and both bounds by construction. Classification stays `sigmoid((F - log nu_b)/T)` with the strict `F - log nu_b > 0` decision.
 - **Implementation:**
@@ -614,7 +616,7 @@ Split on 2026-11-28 at the user's request. T16A produces the solver and the new 
     - Degenerate roots and nonconvergence are the same failure.
     - Tighter ODE tolerances do not help.
     - Bracketing fzero with the (P6) interval `f nu_b^(1/3) < lb < f (k nu_b)^(1/3)` (for k > 1) recovered a converged feasible root for all 16 sampled failures and reproduced the 6 controls. That is a small sample, not a validation.
-  - **Analytical bounds.** The proven rules decide 54% of the LHS rows without any ODE solve: infeasible if `k v_Hb >= f^3`; feasible below the lower bound. The conjectured `Psi > k^-3` would add about 4%, but it cannot be used as a rule until it is proven (T07 / T14).
+  - **Analytical bounds.** The proven rules decide 54% of the LHS rows without any ODE solve: infeasible if `k v_Hb >= f^3`; feasible below the lower bound. Since 2026-11-29 (Theorem 3), `v_Hb < (f/k)^3` for k > 1 is also a proven feasibility rule; it decides region B, about 4% more. For gamma < 2/3, `Psi > R(lambda_plus)/k` (Proposition 6) decides further rows.
 
 ### T16A - Bracketed solver, validation and relabelling
 
@@ -681,6 +683,37 @@ Split on 2026-11-28 at the user's request. T16A produces the solver and the new 
 
 ## Progress and decisions
 
+- **2026-11-29:** Completed the proof of `Psi > k^-3` for every gamma and k > 1 (Theorem 3, `docs/birth_equations.md`).
+  - **Lemma 9 (analytical):** for gamma <= 0.05 near k = 1, keeping `I(eps)` gives freshness `j < (74/9) gamma^2 + e^(-3/(2 gamma))`, below the threshold of about `0.6 gamma`.
+  - **Proposition 8 (computer-assisted):** covers `0.05 <= gamma <= 2.75` with a 2-D cell verification in `(gamma, lambda_k)`.
+    - It keeps the exact trajectory formula, including I, and every factor is monotone on a cell.
+    - Riemann sums and Abel summation give lower bounds on `1 - j`; (P26) gives `Delta` in closed form.
+    - `experiments/checks/psi_k3_cells.py` passes 1,412 cells and skips 1,087 covered by Proposition 6, with worst margin 2.2e-4, in about 3 s.
+    - A sanity check found the bounds below direct quadrature by about 1e-3, and reproducing `Delta` exactly. An artificially tightened margin fails, so the check is not vacuous.
+  - **Consequences:**
+    - `v_Hb < (f/k)^3` is a proven feasibility rule for k > 1. All 7,805 region-B rows are decided feasible, and their 343 infeasible labels are wrong by proof (for T16A).
+    - T15 may use `L = -3 log k`.
+    - `docs/analytical_bounds_audit.md` has a dated update note; its body is unchanged.
+- **2026-11-29:** Proved Proposition 7 (`docs/birth_equations.md`, (P24)): `Psi > k^-3` for `gamma >= 2.75` and every k > 1.
+  - **Proof:** two analytical steps, uniform in k: `Delta < 1 - x_b^(3/2)`, and `1 - j >= A(gamma)`, a one-variable integral. The final step, `A(gamma) > 1 - x_b^(3/2)` on [2.75, 32], is a finite computer-assisted verification. Both sides decrease in gamma, and right-endpoint Riemann sums give guaranteed lower bounds.
+  - **Verification script:** `experiments/checks/psi_k3_bound.py` passes on 1,229 cells, with worst margin 9.1e-4 at gamma = 2.75.
+  - **Coverage of region B (scratch):** Propositions 5-7 now cover 6,374 of 7,805 rows. The 1,431 uncovered rows (644 at gamma < 2/3 near k = 1, 787 at 2/3 <= gamma < 2.75) are all labelled feasible, so no label in region B depends on the open part.
+  - **Still open:** `2/3 <= gamma < 2.75` for all k > 1, and `gamma < 2/3` with `1 < k < k_S`. Reaching k -> 1 needs the I(epsilon) term in Eq. (18).
+- **2026-11-29:** Proved Lemma 8 and Proposition 6 (`docs/birth_equations.md`, (P21)-(P23)), and explained the freshness `j` of Lemma 7. Documentation only; no labels changed.
+  - **Lemma 8:** any egg whose maturation source S is still rising at birth (`Q >= 0`, Lemma 4) is viable, for every k.
+  - **Proposition 6:** for `gamma < 2/3` and k > 1, `Psi > R(lambda_plus)/k` with explicit `lambda_plus(gamma)`. Hence `k Psi -> 1` as `gamma -> 0`, and `Psi > k^-3` for `k >= k_S(gamma)` (1.17 at gamma = 0.1).
+  - **Still open:** `Psi > k^-3` for `gamma < 2/3` with `1 < k < k_S`, and for `2/3 <= gamma < 32`.
+  - **Effect on the processed data (scratch check):**
+    - All 343 region-B infeasible labels (the k > 5.4, gamma < 0.1 corner) are now below a proven bound, so they are wrong by proof. Propositions 5 and 6 cover 6,106 of the 7,805 region-B rows.
+    - The new bound `Psi > R(lambda_plus)/k` decides 11,477 further k > 1 rows. Of these, 1,290 are labelled infeasible: 747 nonconvergence, 541 degenerate roots, and 2 converged get_lb2 solves.
+    - The 2 converged rows are train rows 102240 and 151536, with gamma ≈ 0.0105, k ≈ 5.7 and `nu_b` within 0.02% and 0.8% of the bound. Their roots satisfy `lambda_b < lambda_plus`, and quadrature gives `D ≈ 3e-6` and `8e-6 > 0`, so they are feasible.
+  - **T16A and T15:** T16A should apply (P23) as a proven rule and record these corrections in the new label set. T15 can use `L = max(3 log lambda_low, log R(lambda_plus) - log k)` for gamma < 2/3.
+- **2026-11-29:** Partially proved the conjectured bound `Psi > k^-3` for k > 1 (`docs/birth_equations.md`, after Corollary 4). Documentation only.
+  - **Lemma 7:** `Psi > k^-3` holds exactly when `Phi(lambda_k) < k^-3`, where `R(lambda_k) = k^-2`. It is a statement about one explicit trajectory, and via (P17) it says that maintenance erases enough of the growth memory.
+  - **Proposition 5:** the bound holds for `gamma >= 32` (`g >= 32 f`) and every k > 1. The margin is about `ln(gamma)/gamma` against `3/(2 gamma)`.
+  - **Still open:** `gamma < 32`. Two routes: the first-order condition at k = 1, `j_1(gamma) < 2 gamma/(2 gamma + 3)`, and monotonicity of `k^3 Psi` in k.
+  - **Checks:** a throwaway quadrature, not part of the proof, confirmed the intermediate bounds and found the bound positive on `gamma` in [1e-3, 1e4], k in [1.001, 100].
+  - **Rows affected:** the 343 corner failures below `k^-3` (gamma < 0.1) are not covered by the proven range.
 - **2026-11-28:** Completed T08G: per-batch cosine/constant learning-rate schedule with warmup, floor and gradient clipping; defaults reproduce earlier training exactly. In a matched 60-epoch comparison cosine at 3e-3 was best for both formulations; normalized is still undertrained at 60 epochs. The epoch budget stays a T08 protocol decision rather than a search dimension.
 - **2026-11-28:** Label columns and get_lb2 failure modes.
   - **Columns (user decision).** `reached_birth` will hold the feasibility label under the new policy; the get_lb2 labels move to `reached_birth_get_lb2_controlo26` (T16A). The `AGENTS.md` policy also now defines verified infeasibility as no sign change on the (P6) bracket.

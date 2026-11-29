@@ -20,6 +20,8 @@ Completed 2026-11-28 in conda `debbirth`, with the T17 exit-flag check of feasib
 
 Labels are evidence about the get_lb2 practical target; they cannot prove the conjecture. It stays "Not established" in `docs/birth_equations.md`.
 
+**Update (2026-11-29).** The bound has since been proven for every $\gamma$ and $k > 1$ (Theorem 3 in `docs/birth_equations.md`, partly computer-assisted). Region B below is therefore proven feasible, and its 343 infeasible labels are wrong by proof. The rest of this report is unchanged and describes the state on 2026-11-28.
+
 ## Reproduce
 
 ```powershell

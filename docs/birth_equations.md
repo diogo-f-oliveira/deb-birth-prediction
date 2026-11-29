@@ -1230,7 +1230,361 @@ $$
 
 **Interpretation.** For large $g/f$, development is so fast that maturity maintenance has no time to act, so maturity at birth equals structural volume, $\nu_b\approx\lambda_b^3$. Growth demand also stops limiting, since $R\approx\lambda_b^2$. Viability then reduces to $k\lambda_b<1$.
 
-**Not established.** Whether $\Psi>k^{-3}$ holds for every $\gamma$ when $k>1$ is not proven. If it does, $v_H^b<(f/k)^3$ would be a model-free sufficient condition for feasibility at every $g$. The proven statement for all $\gamma$ is the weaker bound $\Psi>\lambda_{\mathrm{low}}^3$.
+### The bound $\Psi>k^{-3}$ for $k>1$
+
+If $\Psi>k^{-3}$ holds, $v_H^b<(f/k)^3$ is a model-free sufficient condition for feasibility. Corollary 4 shows that $k^{-3}$ is the limit of $\Psi$ as $\gamma\to\infty$, so the bound says that $\Psi$ approaches its limit from above. Lemma 7 reduces the bound to a statement about one explicit trajectory.
+
+- **Proposition 5** proves it for $\gamma\ge32$ and every $k>1$.
+- **Proposition 6** proves it for $\gamma<2/3$ and $k\ge k_S(\gamma)$, where $k_S\to1$ as $\gamma\to0$. Along the way it gives a sharper proven lower bound on $\Psi$ for $\gamma<2/3$.
+- **Proposition 7** proves it for $\gamma\ge2.75$ and every $k>1$, with a computer-assisted final step.
+- **Lemma 9 and Proposition 8** close the remaining region, giving **Theorem 3**: $\Psi>k^{-3}$ for every $\gamma>0$ and $k>1$.
+
+### Lemma 7 (an equivalent form)
+
+Let $k>1$, and let $\lambda_k\in(0,1)$ be the root of $R(\lambda_k)=k^{-2}$, which exists and is unique because $R$ increases from $R(0)=0$ to $R(1)=1$. Along the trajectory with $\lambda_b=\lambda_k$, let
+
+$$
+j=\frac{1}{\lambda_b^3}\int_0^{\tau_b}e^{-k(\tau_b-s)}\,dW(s)
+=\frac{1}{\lambda_b^3}\int_1^\infty e^{-k\sigma(\epsilon)}\Big(-\frac{dW}{d\epsilon}\Big)d\epsilon\in(0,1)
+$$
+
+be the *freshness* of the structure at birth, defined and explained below. Then the following are equivalent:
+
+$$
+\Psi(\gamma,k)>k^{-3}
+\iff D(\lambda_k)>0
+\iff \Phi(\lambda_k;\gamma,k)<k^{-3}
+\iff 1-j>\Delta,
+\tag{P18}
+$$
+
+$$
+\Delta=\frac{(k-1+x_b)(\lambda_k-\lambda_{\mathrm{low}})}{(k-1)\lambda_k}.
+\tag{P19}
+$$
+
+*Proof.*
+
+- **First equivalence.** $\Psi=R(\lambda_R)/k$ and $R$ is strictly increasing, so $\Psi>k^{-3}$ if and only if $R(\lambda_R)>R(\lambda_k)$, that is, $\lambda_R>\lambda_k$. By Lemma C, $D>0$ exactly on $(0,\lambda_R)$, so this holds if and only if $D(\lambda_k)>0$.
+- **Second.** $D(\lambda_k)=R(\lambda_k)-k\Phi(\lambda_k)=k^{-2}-k\Phi(\lambda_k)$.
+- **Third.** By (P17) at birth, $k\Phi=\lambda_b^3[1+(k-1)j]$. With $\lambda_b=\lambda_k$ and $k^{-2}=\lambda_k^2(\gamma+\lambda_k)/(1+\gamma)$, the inequality $k\Phi<k^{-2}$ becomes $(k-1)j\lambda_k(1+\gamma)<\gamma(1-\lambda_k)$, that is, $j<x_b(1-\lambda_k)/[(k-1)\lambda_k]$. Subtracting from 1 and using $\lambda_{\mathrm{low}}=x_b/(k-1+x_b)$ gives $1-j>\Delta$. $\square$
+
+$\Delta>0$ always, because $\lambda_{\mathrm{low}}<1/k\le\lambda_k$ (shown below). So the bound never holds trivially.
+
+**What $j$ measures.** Write Eq. (31) as
+
+$$
+\frac{d\nu}{d\tau}=\frac{dW}{d\tau}-k\Big(\nu-\frac Wk\Big).
+$$
+
+Two things act on maturity:
+
+- each new increment of structure $dW$ adds $dW$ to $\nu$ at once;
+- $\nu$ then relaxes towards $W/k$ at rate $k$.
+
+So an increment built at time $s$ contributes $dW(s)$ to maturity when it is new, and $dW(s)/k$ once it is old. At age $a=\tau-s$, its contribution is
+
+$$
+dW(s)\Big[\frac1k+\Big(1-\frac1k\Big)e^{-ka}\Big].
+$$
+
+Summing over all increments gives (P17). At birth it reads
+
+$$
+\Phi=\lambda_b^3\Big[j+\frac{1-j}{k}\Big],
+$$
+
+where $j$ is the average of $e^{-k\cdot\mathrm{age}}$ over the structure present at birth. So $j$ is the freshness of that structure, measured on the time scale $1/k$:
+
+- **$j\approx1$:** almost all structure is younger than $1/k$. This is fast development, large $\gamma$, and then $\Phi\approx\lambda_b^3$.
+- **$j\approx0$:** almost all structure is older than $1/k$. This is slow development, small $\gamma$, and then $\Phi\approx\lambda_b^3/k$.
+
+For $k>1$, old structure supports less maturity than new structure. So $1-j>\Delta$ says that, on the egg $\lambda_k$, enough of the structure is old by the time of birth.
+
+### Proposition 5 (the bound for $\gamma\ge32$)
+
+For every $\gamma\ge32$ and every $k>1$, $\Psi(\gamma,k)>k^{-3}$. In original variables, $v_H^b<(f/k)^3$ implies feasibility whenever $g\ge32f$.
+
+*Proof.* By Lemma 7 it suffices to show $\Delta<3/(2\gamma)$ and $1-j\ge3/(2\gamma)$.
+
+**Step 1: $\Delta<3/(2\gamma)$, for every $\gamma>0$ and $k>1$.** Write $h=1/(1+\gamma)=1-x_b$.
+
+- Since $(\gamma+\lambda)/(1+\gamma)\le1$ for $\lambda\le1$, $R(\lambda)\le\lambda^2$. Hence $\lambda_k>1/k$.
+- Using $\gamma+\lambda_k>\gamma+1/k$ in $\lambda_k^2(\gamma+\lambda_k)=(1+\gamma)/k^2$ gives $\lambda_k^2<(1+a)/k^2$ with $a=(k-1)/(k\gamma+1)$. With $\sqrt{1+a}\le1+a/2$, $\lambda_k<(1+a/2)/k$.
+- Directly, $1/k-\lambda_{\mathrm{low}}=(k-1)h/[k(k-1+x_b)]>0$.
+
+So $0<\lambda_k-\lambda_{\mathrm{low}}<a/(2k)+(k-1)h/[k(k-1+x_b)]$. Using $1/\lambda_k<k$ in (P19),
+
+$$
+\Delta<\frac{k(k-1+x_b)}{k-1}(\lambda_k-\lambda_{\mathrm{low}})
+<\frac{k-1+x_b}{2(k\gamma+1)}+h
+<\frac{1}{2\gamma}+\frac1\gamma ,
+$$
+
+because $k-1+x_b<k$ and $h<1/\gamma$.
+
+**Step 2: a lower bound on $1-j$, for every $\gamma$ and $k>1$.** By Lemma 2, $-dW/d\epsilon\ge0$, and $W\to0$ as $\epsilon\to\infty$ (Lemma 3), so $\int_1^\infty(-dW/d\epsilon)\,d\epsilon=\lambda_b^3$. Hence
+
+$$
+1-j=\frac1{\lambda_b^3}\int_1^\infty\big(1-e^{-k\sigma(\epsilon)}\big)\Big(-\frac{dW}{d\epsilon}\Big)d\epsilon .
+$$
+
+Fix $M>1$ and keep only $\epsilon\ge M$, the early part of development, during which the structure $W(M)=\lambda(M)^3$ is built:
+
+- $\sigma$ increases with $\epsilon$, so $\sigma(\epsilon)\ge\sigma(M)$ there.
+- $\lambda$ decreases with $\epsilon$ ($d\lambda/d\epsilon<0$ by Eq. (16) and Lemma 2), so $\sigma(M)=\gamma^{-1}\int_1^M\lambda(r)\,dr/r\ge\lambda(M)\ln M/\gamma$.
+- Since $I\ge0$ in Eq. (18), $1/\lambda(M)\le(M+\gamma)^{1/3}C$ with $C=1/[\lambda_b(1+\gamma)^{1/3}]$. So $\lambda(M)\ge\lambda_bq^{1/3}$ with $q=(1+\gamma)/(M+\gamma)$.
+- $k\lambda_b=k\lambda_k>1$ by Step 1.
+
+Together,
+
+$$
+1-j\ \ge\ \frac{\lambda(M)^3}{\lambda_b^3}\big(1-e^{-k\sigma(M)}\big)
+\ \ge\ q\Big(1-\exp\Big[-q^{1/3}\,\frac{\ln M}{\gamma}\Big]\Big),
+\qquad M>1 .
+\tag{P20}
+$$
+
+**Step 3: $\gamma\ge32$.** Take $M=\gamma/2$. Then $q=\tfrac23(1+\gamma)/\gamma>\tfrac23$. Let $x=(2/3)^{1/3}\ln(\gamma/2)/\gamma$. Using $1-e^{-x}\ge x(1-x/2)$ and $x<\ln(\gamma/2)/\gamma$,
+
+$$
+\gamma(1-j)\ \ge\ \Big(\frac23\Big)^{4/3}\ln\frac\gamma2\,\Big(1-\frac{\ln(\gamma/2)}{2\gamma}\Big).
+$$
+
+For $\gamma\ge32>2e$, $\ln(\gamma/2)$ increases and $\ln(\gamma/2)/\gamma$ decreases. So the right side is at least its value at $\gamma=32$, which is $0.5824\times2.7726\times0.9567=1.545>3/2$. With Step 1, $1-j>\Delta$, and Lemma 7 gives the claim. $\square$
+
+**Remarks.**
+
+- **Uniform in $k$.** Neither step depends on $k$ beyond $k>1$.
+- **Sharpness.** As $\gamma\to\infty$, Step 1 is asymptotically exact ($\Delta\sim3/(2\gamma)$), and (P20) with $M=o(\gamma)$ gives $1-j\gtrsim\ln\gamma/\gamma$. The bound survives because of the time spent at almost constant length between $\epsilon\approx\gamma$ and birth, about $\lambda_b\ln\gamma/\gamma$. Over that time the structure ages enough to lower $j$ by more than the $O(1/\gamma)$ that viability requires. The threshold 32 is an artifact of the crude estimates in Step 2: optimizing $M$ in (P20) lowers it only to about 25.
+- **Checks.** A throwaway quadrature confirmed (P17), $\Delta<3/(2\gamma)$ and (P20) for $\gamma\in[0.5,10^4]$, $k\in[1.01,100]$, and found $1-j>\Delta$ throughout $\gamma\in[10^{-3},10^4]$, $k\in[1.001,100]$. The margin tends to zero as $k\to1^+$, as $\gamma\to\infty$ and, because $D=O(\gamma)$, as $\gamma\to0$. This guided the proof and is not part of it.
+
+### Lemma 8 (eggs whose maturation source still rises at birth are viable)
+
+Let $\gamma>0$, $k>0$ and $\lambda_b\in(0,1)$. If $Q\ge0$ at birth, that is,
+
+$$
+q(\lambda_b):=(2\gamma+3\lambda_b)(1-\lambda_b)-3\gamma(\gamma+\lambda_b)\ge0,
+\tag{P21}
+$$
+
+then $D(\lambda_b)>0$.
+
+*Proof.* $q$ is $3Q$ of (P7) at $\epsilon=1$. By Lemma 4, $Q$ changes sign at most once, from positive to negative, and it crosses zero strictly. So $Q(\tau_b)\ge0$ implies $Q>0$ on $(0,\tau_b)$, and $dS/d\tau>0$ there by (P7). Lemma 4's formula then gives $D(\lambda_b)=y(\tau_b)=\int_0^{\tau_b}e^{-k(\tau_b-s)}\,(dS/ds)\,ds>0$. $\square$
+
+In words, if the maturation source is still rising at birth, maturity has had no chance to fall behind it, whatever $k$ is.
+
+**Where it applies.** $q(\lambda)=-3\lambda^2+(3-5\gamma)\lambda+\gamma(2-3\gamma)$ is concave, and $q(1)=-3\gamma(1+\gamma)<0$.
+
+- **$\gamma<2/3$.** Then $q(0)>0$, so $q\ge0$ exactly on $(0,\lambda^+]$, where
+  $$
+  \lambda^+(\gamma)=\frac{3-5\gamma+\sqrt{9-6\gamma-11\gamma^2}}{6}\in(0,1).
+  \tag{P22}
+  $$
+- **$\gamma\ge2/3$.** Then $q(0)\le0$, and the vertex $(3-5\gamma)/6$ is negative, so $q<0$ on $(0,1)$ and the lemma never applies.
+
+### Proposition 6 (the bound for small $\gamma$)
+
+Let $0<\gamma<2/3$ and $k>1$. Then $\lambda_R>\lambda^+$ and
+
+$$
+\Psi(\gamma,k)>\frac{R(\lambda^+(\gamma))}{k}.
+\tag{P23}
+$$
+
+Consequently:
+
+- **(a)** $\Psi>k^{-3}$ whenever $k\ge k_S(\gamma):=R(\lambda^+(\gamma))^{-1/2}$.
+- **(b)** $1-3\gamma+O(\gamma^2)<k\Psi<1$, uniformly in $k>1$. So $k\Psi\to1$ as $\gamma\to0$, and $k_S(\gamma)=1+\tfrac32\gamma+O(\gamma^2)$.
+
+*Proof.*
+
+- **Main bound.** Lemma 8 gives $D(\lambda^+)>0$. By Lemma C, $\lambda^+\in V=(0,\lambda_R)$. Since $R$ is increasing, $\Psi=R(\lambda_R)/k>R(\lambda^+)/k$.
+- **(a)** $R(\lambda^+)/k\ge k^{-3}$ is equivalent to $k^2\ge1/R(\lambda^+)$.
+- **(b)** Expanding (P22) gives $\lambda^+=1-\gamma+O(\gamma^2)$. Then $R(\lambda^+)=(\lambda^+)^2\,[1-(1-\lambda^+)/(1+\gamma)]=1-3\gamma+O(\gamma^2)$. The upper bound is (P14). $\square$
+
+| $\gamma$ | 0.01 | 0.1 | 0.3 | 0.5 | 0.6 |
+| --- | --- | --- | --- | --- | --- |
+| $\lambda^+$ | 0.990 | 0.897 | 0.665 | 0.384 | 0.200 |
+| $k_S$ | 1.015 | 1.172 | 1.744 | 3.394 | 7.071 |
+
+**Remarks.**
+
+- **A sharper proven lower bound.** For $\gamma<2/3$ and $k>1$, (P23) improves Corollary 3: $\Psi>\max\{\lambda_{\mathrm{low}}^3,\,R(\lambda^+)/k\}$. As $\gamma\to0$, $\lambda_{\mathrm{low}}^3\to0$ while $R(\lambda^+)/k\to1/k$. The band of (P15) therefore closes at small $\gamma$ as well as at large $\gamma$, and $\Psi\to1/k$ as $\gamma\to0$ is now proven. The new term tends to 0 as $\gamma\to2/3$, so the maximum is continuous, with a kink where the two terms cross.
+- **Checks.** A throwaway quadrature, not part of the proof, gave $D(\lambda^+)>0$ for $\gamma\in[10^{-3},0.66]$ and $k\in[0.5,100]$, and confirmed $q(\lambda^+)=0$.
+
+### Proposition 7 (the bound for $\gamma\ge2.75$)
+
+For every $\gamma\ge2.75$ and every $k>1$, $\Psi(\gamma,k)>k^{-3}$.
+
+*Proof.* By Lemma 7 it suffices to show $\Delta<1-x_b^{3/2}<A(\gamma)\le1-j$, with $A$ defined in (P24).
+
+**Step 1: $\Delta<1-x_b^{3/2}$, for every $\gamma>0$ and $k>1$.**
+
+- Since $(k-1+x_b)\lambda_{\mathrm{low}}=x_b$, (P19) simplifies to $\Delta=1-x_b(1-\lambda_k)/[(k-1)\lambda_k]$.
+- Let $s=\sqrt{x_b}$, $m=k-1$ and $u_0=1/(1+sm)$. Then $\Delta<1-s^3$ is equivalent to $\lambda_k<u_0$. Since $R$ is increasing, this is equivalent to $R(u_0)>k^{-2}$.
+- $R(u)=u^2[s^2+(1-s^2)u]$, so, after multiplying by $(1+sm)^3=u_0^{-3}$, the last inequality reads $(1+m)^2(1+s^3m)>(1+sm)^3$.
+- The difference of the two sides is $m(1-s)^2(s+2)+m^2(1-s)^2(2s+1)>0$.
+
+The bound is sharp as $k\to\infty$.
+
+**Step 2: $1-j\ge A(\gamma)$, for every $\gamma>0$ and $k>1$.** Integrate the expression for $1-j$ in Step 2 of Proposition 5 by parts. The boundary terms vanish, because $1-e^{-k\sigma(1)}=0$ and $W\to0$ as $\epsilon\to\infty$. This gives
+
+$$
+1-j=\frac1{\lambda_b^3}\int_1^\infty W(\epsilon)\,k\sigma'(\epsilon)\,e^{-k\sigma(\epsilon)}\,d\epsilon .
+$$
+
+With $q(\epsilon)=(1+\gamma)/(\epsilon+\gamma)$, use three bounds:
+
+- $W\ge\lambda_b^3q$, from $I\ge0$ in Eq. (18);
+- $\sigma'=\lambda/(\gamma\epsilon)\ge\lambda_bq^{1/3}/(\gamma\epsilon)$, by the same bound;
+- $\sigma\le\lambda_b\ln\epsilon/\gamma$, because $\lambda\le\lambda_b$.
+
+Together, with $p=k\lambda_k/\gamma$ and the substitution $\epsilon=e^{t/p}$,
+
+$$
+1-j\ \ge\ p\int_1^\infty q^{4/3}\,\epsilon^{-1-p}\,d\epsilon=\int_0^\infty q\big(e^{t/p}\big)^{4/3}e^{-t}\,dt .
+$$
+
+$q$ decreases in $\epsilon$, so the right side increases in $p$. Since $k\lambda_k>1$ (Proposition 5, Step 1), $p>1/\gamma$, and therefore
+
+$$
+1-j\ \ge\ A(\gamma):=\int_0^\infty\Big(\frac{1+\gamma}{e^{\gamma t}+\gamma}\Big)^{4/3}e^{-t}\,dt .
+\tag{P24}
+$$
+
+**Step 3: $A(\gamma)>1-x_b^{3/2}$ for $\gamma\ge2.75$.** For $\gamma\ge32$ the claim follows from Proposition 5. On $[2.75,32]$ it follows from a finite verification:
+
+- **Monotonicity.** $\partial_\gamma[(1+\gamma)/(e^{\gamma t}+\gamma)]$ has the sign of $h(t)=e^{\gamma t}[1-t(1+\gamma)]-1$. Here $h(0)=0$ and $h'(t)=-e^{\gamma t}[1+\gamma t(1+\gamma)]<0$, so $h<0$ for $t>0$. Hence $A$ decreases in $\gamma$. So does $1-x_b^{3/2}$.
+- **Cells.** On each cell $[\gamma_i,\gamma_{i+1}]$ of a grid, it therefore suffices that $A(\gamma_{i+1})>1-x_b(\gamma_i)^{3/2}$.
+- **Guaranteed lower bounds.** The integrand of (P24) decreases in $t$, so a right-endpoint Riemann sum is a lower bound on $A$.
+- **Verification.** `experiments/checks/psi_k3_bound.py` checks 1,229 cells with $\gamma_{i+1}/\gamma_i=1.002$ and Riemann step $2\times10^{-5}$. The worst margin is $9.1\times10^{-4}$, in the first cell. Floating-point error in the sums is below $10^{-10}$. $\square$
+
+This step is computer-assisted. It evaluates elementary functions finitely many times, and each evaluation errs in a known direction, so it is a proof and not numerical evidence.
+
+**Remarks.**
+
+- **Relation to Proposition 5.** (P20) is a truncation of (P24). Proposition 7 contains Proposition 5, but Proposition 5 is purely analytic and Step 3 uses it for $\gamma\ge32$.
+- **Where the losses are.** Below $\gamma\approx2.71$, $A(\gamma)<1-x_b^{3/2}$, so this argument cannot go further. It loses in three places: $k\lambda_k$ is replaced by 1, $\Delta$ is replaced by its supremum over $k$, and $I$ is dropped from Eq. (18). Keeping the $k$-dependence in $p$ and $\Delta$ lowers the threshold only to about 2.05 (scratch check), at the price of a two-dimensional verification.
+
+### Coordinates $(\gamma,\lambda)$ for the remaining region
+
+After Propositions 6 and 7, two regions remain:
+
+- $2/3\le\gamma<2.75$, for every $k>1$;
+- $\gamma<2/3$, for $1<k<k_S(\gamma)$.
+
+Both reach $k\to1^+$. There, a bound that drops $I$ in Eq. (18) loses the factor $1-\lambda_b$ in $dW/d\epsilon$ at birth, so the rest of the proof keeps $I$.
+
+It is convenient to label each $k>1$ by $\lambda=\lambda_k\in(0,1)$. Write $\rho=x_b+(1-x_b)\lambda$. Since $R(\lambda)/\lambda^2=\rho$, the defining equation $R(\lambda_k)=k^{-2}$ gives
+
+$$
+k\lambda_k=\rho^{-1/2},\qquad k=\frac1{\lambda\sqrt\rho},
+\tag{P25}
+$$
+
+a strictly decreasing bijection from $\lambda\in(0,1)$ onto $k\in(1,\infty)$.
+
+**$\Delta$ in closed form.** Write $(k-1)\lambda=(1-\lambda\sqrt\rho)/\sqrt\rho$. Then $1-\lambda\sqrt\rho=(1-\lambda)+\lambda(1-\sqrt\rho)$, and $1-\sqrt\rho=(1-x_b)(1-\lambda)/(1+\sqrt\rho)$. Substituting these into (P19) gives exactly
+
+$$
+\Delta=1-\frac{x_b\sqrt\rho}{1+\lambda(1-x_b)/(1+\sqrt\rho)} .
+\tag{P26}
+$$
+
+So Lemma 7's condition is $j<T$ with $T=x_b\sqrt\rho\,/\,[1+\lambda(1-x_b)/(1+\sqrt\rho)]$.
+
+The region $\gamma<2/3$, $k<k_S$ is $\lambda\in(\lambda^+(\gamma),1)$. Since $q(1-2\gamma)=\gamma(3-5\gamma)>0$ for $\gamma<0.6$, it lies inside $\lambda>1-2\gamma$.
+
+### Lemma 9 (small $\gamma$ near $k=1$)
+
+If $0<\gamma\le0.05$ and $\lambda_k\ge1-2\gamma$, then $\Psi(\gamma,k)>k^{-3}$.
+
+*Proof.* Let $\mu=-dW/\lambda_b^3$, a probability measure on $[1,\infty)$, so that $j=\int e^{-k\sigma}\,d\mu$.
+
+- **Density.** By Eq. (16), $d\mu/d\epsilon=(\lambda/\lambda_b)^3(\epsilon-\lambda)/[\epsilon(\epsilon+\gamma)]\le(\epsilon-\lambda)/\epsilon^2$.
+- **Shrinkage of $\lambda$.** Since $|d\lambda/dr|\le\lambda_b/[3(r+\gamma)]$, $\lambda_b-\lambda(\epsilon)\le\tfrac13(\epsilon-1)$. So $\epsilon-\lambda\le(1-\lambda_b)+\tfrac43(\epsilon-1)$.
+- **Time to birth.** $\lambda\ge\lambda_bq^{1/3}$ (from $I\ge0$) and $q(r)\ge1/r$ for $r\ge1$. Hence $\sigma(\epsilon)\ge(\lambda_b/\gamma)\int_1^\epsilon r^{-4/3}dr=(3\lambda_b/\gamma)\,v$, where $v=1-\epsilon^{-1/3}$. With $k\lambda_b>1$, $k\sigma\ge av$ for $a=3k\lambda_b/\gamma>3/\gamma$.
+
+Split at $\epsilon=8$ ($v=1/2$). Beyond it, $\int_{\epsilon>8}e^{-k\sigma}d\mu\le e^{-a/2}$. Below it, change variables: $d\epsilon/\epsilon^2=3(1-v)^2dv\le3\,dv$, and $\epsilon-1=(1-v)^{-3}-1\le14v$ on $[0,1/2]$, by convexity. Hence
+
+$$
+j\le\int_0^{1/2}e^{-av}\Big[(1-\lambda_b)+\tfrac{56}{3}v\Big]3\,dv+e^{-a/2}
+\le\frac{3(1-\lambda_b)}a+\frac{56}{a^2}+e^{-a/2}
+<\frac{74}{9}\gamma^2+e^{-3/(2\gamma)},
+$$
+
+using $1-\lambda_b\le2\gamma$.
+
+For the threshold, $\rho\ge\lambda\ge1-2\gamma$ and $\lambda(1-x_b)\le1$, so $T\ge\frac{\gamma}{1+\gamma}\sqrt{1-2\gamma}\,/\,\big[1+1/(1+\sqrt{1-2\gamma})\big]$.
+
+Divided by $\gamma$:
+
+- the bound on $j$ increases in $\gamma$, and equals $0.4111$ at $\gamma=0.05$;
+- the bound on $T$ decreases in $\gamma$, and equals $0.5971$ at $\gamma=0.05$.
+
+So $j<T$ on $(0,0.05]$, and Lemma 7 gives the claim. $\square$
+
+Lemma 9 and Proposition 6 together cover every $k>1$ when $\gamma\le0.05$.
+
+### Proposition 8 (the region $0.05\le\gamma\le2.75$)
+
+If $0.05\le\gamma\le2.75$ and $k>1$, then $\Psi(\gamma,k)>k^{-3}$. The proof is a finite computer-assisted verification of $1-j>\Delta$ on cells of the $(\gamma,\lambda)$ rectangle.
+
+*Exact ingredients.* By the integration by parts in Proposition 7 and Eq. (18),
+
+$$
+1-j=\int_1^\infty w\,dF,\qquad
+w=\Big(\frac{\lambda}{\lambda_b}\Big)^3,\quad
+\frac{\lambda}{\lambda_b}=\frac{q^{1/3}}{1-cI},\quad c=\lambda_b(1+\gamma)^{1/3},
+$$
+
+$$
+F=1-e^{-k\sigma},\qquad
+k\sigma(\epsilon)=\frac{k\lambda_b}{\gamma}\int_1^\epsilon\frac{\lambda(r)}{\lambda_b}\,\frac{dr}{r},
+$$
+
+with $k\lambda_b=\rho^{-1/2}$ by (P25). Here $w$ decreases in $\epsilon$, and $1-j$ increases when $w$ or $F$ increases pointwise.
+
+*Bounds on a cell* $[\gamma_0,\gamma_1]\times[\lambda_0,\lambda_1]$:
+
+- **Monotone factors.** $q$ increases in $\gamma$; $I$ decreases in $\gamma$; $c$ increases in $\lambda$ and $\gamma$; $\rho$ increases in both, so $k\lambda_b$ decreases in both.
+- **Lower bound on $cI$.** $cI\ge\lambda_0(1+\gamma_0)^{1/3}I(\epsilon;\gamma_1)$. $I$ itself is bounded below by right Riemann sums, because its integrand decreases.
+- **Lower bound on $k\sigma$.** On each $\epsilon$-interval, take $q^{1/3}/r$ at the right end and $(1-cI)^{-1}$ at the left end, with prefactor $\rho(\gamma_1,\lambda_1)^{-1/2}/\gamma_1$. This gives $F_{\mathrm{lo}}\le F$.
+- **Lower bound on $w$.** On grid points, $\tilde w=q(\epsilon;\gamma_0)/(1-(cI)_{\mathrm{lo}})^3\le w$. Its running minimum $m_i$ is decreasing and still $\le w(\epsilon_i)$.
+- **Abel summation.** $w$ is decreasing and $F$ is increasing, so $\int w\,dF\ge\sum_iw(\epsilon_i)\Delta F_i\ge\sum_im_i\Delta F_i$. Rewriting $\sum_i m_i\Delta F_i=\sum_i(m_i-m_{i+1})F_i+m_NF_N$, every coefficient is nonnegative, so replacing $F$ by $F_{\mathrm{lo}}$ keeps a lower bound: $1-j\ge\sum_im_i\,\Delta F_{\mathrm{lo},i}$.
+- **Upper bound on $\Delta$.** In (P26), take $x_b$ and $\sqrt\rho$ at $(\gamma_0,\lambda_0)$, and $\lambda$ at $\lambda_1$ in the denominator.
+- **Skipped cells.** A cell with $\gamma_1<2/3$ and $\lambda_1\le\lambda^+(\gamma_1)$ is covered by Proposition 6. This uses that $\lambda^+$ decreases in $\gamma$: implicit differentiation needs $5\lambda^++6\gamma>2$, which holds because $q(0.4)=0.72-3\gamma^2>0$ for $\gamma<1/3$.
+
+*Verification.* `experiments/checks/psi_k3_cells.py` starts from $60\times40$ cells and bisects any cell that fails.
+
+- **Result.** It proves 1,412 cells and skips 1,087, with no failures. The worst margin is $2.2\times10^{-4}$, against floating-point error below $10^{-10}$. $\square$
+- **Checks of the verifier.** For single points, the cell bounds lie below a direct quadrature of $1-j$ by about $10^{-3}$, and reproduce $\Delta$ exactly. Lowering the margin by 0.02 makes the script fail, so the check is not vacuous.
+
+### Theorem 3 ($\Psi>k^{-3}$ for every $\gamma$)
+
+For every $\gamma>0$ and $k>1$,
+
+$$
+\Psi(\gamma,k)>k^{-3}.
+$$
+
+In original variables, $v_H^b<(f/k)^3$ implies feasibility for every $g>0$ and $k>1$.
+
+*Proof.*
+
+- **$\gamma\le0.05$:** Lemma 9 for $\lambda_k\ge1-2\gamma$, and Proposition 6 otherwise.
+- **$0.05\le\gamma\le2.75$:** Proposition 8.
+- **$\gamma\ge2.75$:** Proposition 7. $\square$
+
+The proof is analytical except for two finite verifications: Step 3 of Proposition 7 and Proposition 8. In each, every error has a known direction.
+
+**Consequences.**
+
+- **Corollary 3 strengthened.** For $k>1$, $\Psi>\max\{\lambda_{\mathrm{low}}^3,\,k^{-3}\}$. When $\gamma<2/3$, $R(\lambda^+)/k$ joins the maximum.
+- **Bounded formulation (T15).** $L=-3\log k$ is now a proven lower bound on $F$ for $k>1$.
+
+**Not established.** Whether $k^3\Psi$ increases in $k$, and whether $\Psi$ decreases in $\gamma$, are not proven. Neither is needed.
 
 ### Ties and numerical tolerance
 
@@ -1252,7 +1606,15 @@ The practical labels (get_lb2 with a timeout and failures treated as infeasible)
 | $k>1$: unique zero $\lambda_R$ of $D$; feasible $\Rightarrow\nu_b<\Psi$; egg uniqueness (Lemma C, Theorem 2c) | Proved |
 | $kv_H^b<f^3$ necessary; bounds on $\Psi$ and $F$, sign of $\log\Psi$ (Corollary 3, (P14)-(P15)) | Proved |
 | Limit $\Psi\to\min\{1,k^{-3}\}$ as $\gamma\to\infty$; lower bound asymptotically exact (Corollary 4) | Proved |
-| $\Psi>k^{-3}$ for all $\gamma$ when $k>1$ | Not established |
+| $k>1$: $\Psi>k^{-3}\iff\Phi(\lambda_k)<k^{-3}$, with $R(\lambda_k)=k^{-2}$ (Lemma 7) | Proved |
+| $\Psi>k^{-3}$ for $\gamma\ge32$ and every $k>1$ (Proposition 5) | Proved |
+| $Q\ge0$ at birth $\Rightarrow$ viable, for every $k$ (Lemma 8) | Proved |
+| $\gamma<2/3$, $k>1$: $\Psi>R(\lambda^+)/k$; $\Psi>k^{-3}$ for $k\ge k_S(\gamma)$; $k\Psi\to1$ as $\gamma\to0$ (Proposition 6) | Proved |
+| $\Psi>k^{-3}$ for $\gamma\ge2.75$ and every $k>1$ (Proposition 7; Step 3 computer-assisted) | Proved |
+| $\gamma\le0.05$, $\lambda_k\ge1-2\gamma$: $\Psi>k^{-3}$ (Lemma 9) | Proved |
+| $0.05\le\gamma\le2.75$, $k>1$: $\Psi>k^{-3}$ (Proposition 8; computer-assisted) | Proved |
+| $\Psi>k^{-3}$ for every $\gamma>0$, $k>1$ (Theorem 3) | Proved (partly computer-assisted) |
+| $k^3\Psi$ increasing in $k$; $\Psi$ decreasing in $\gamma$ | Not established (not needed) |
 
 ---
 
